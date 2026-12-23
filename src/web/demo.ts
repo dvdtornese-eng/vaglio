@@ -1,10 +1,11 @@
 // Modalità demo: dati inventati e dichiarati tali, tutto in memoria, nessuna chiamata di rete.
 import { settingsSchema } from '../domain/settings.ts';
-import { routeKey, type StoredItem } from '../domain/model.ts';
+import { evaluate, routeKey, type StoredItem } from '../domain/model.ts';
 import { sampleDates } from '../domain/commute.ts';
-import { zonedToUtc } from '../domain/time.ts';
+import { addDays, localParts, zonedToUtc } from '../domain/time.ts';
 import type { ApplicationEvent, Itinerary, Listing } from '../domain/types.ts';
-import type { Report } from '../domain/report.ts';
+import { buildReport, type Coverage, type Report } from '../domain/report.ts';
+import type { HistoryEntry } from '../domain/history.ts';
 import { ApiError, type Backend, type ServerState } from './backend.ts';
 
 export const demoSettings = () => settingsSchema.parse({
@@ -71,6 +72,79 @@ function demoItems(): StoredItem[] {
   return items;
 }
 
+// Annunci dei giorni scorsi, poi tolti dall'archivio: servono solo allo storico dei report.
+// [primo giorno (giorni fa), giorno in cui non c'è più, datore, ruolo, tipo, orario di arrivo]
+type Past = [seen: number, gone: number, employer: string, title: string, kind: 'ok' | 'ask' | 'low', late?: boolean];
+const PAST: Past[] = [
+  [10, 6, 'Vetrerie Ponente (demo)', 'Operations Manager', 'ok'],
+  [10, 5, 'Cartiera Libeccio (demo)', 'Supply Chain Manager', 'ok'],
+  [10, 7, 'Tessitura Grecale (demo)', 'Procurement Manager', 'ask'],
+  [9, 4, 'Birrificio Maestrale (demo)', 'Logistics Manager', 'ok'],
+  [8, 3, 'Serre Scirocco (demo)', 'Operations Coordinator', 'low'],
+  [7, 3, 'Conserve Tramontana (demo)', 'Demand Planning Lead', 'ask'],
+  [6, 2, 'Ceramiche Ostro (demo)', 'Supply Chain Planner', 'ok'],
+  [5, 2, 'Mollificio Zefiro (demo)', 'Procurement Lead', 'ask'],
+  [4, 1, 'Gelati Brezza (demo)', 'Operations Planning Manager', 'ok'],
+  [4, 1, 'Cordami Bora (demo)', 'Logistics Operations Manager', 'ok', true],
+  [2, 1, 'Saponi Favonio (demo)', 'Supply Chain Analyst', 'ask'],
+  [1, 0, 'Lanificio Garbino (demo)', 'Demand Planning Manager', 'ok'],
+];
+const PAST_DAYS = 10;
+
+function pastItem([seen, , employer, title, kind]: Past, n: number): StoredItem {
+  const salary = kind === 'ok' ? ' RAL 41.000 - 45.000 €.' : kind === 'low' ? ' RAL 28.000 - 32.000 €.' : '';
+  const id = String(901 + n);
+  const item: StoredItem = {
+    id, sourceId: '1', recruiterSource: false, previous: null, overrides: {}, routes: null, firstSeenAt: ago(seen), updatedAt: ago(seen), reportedAt: null,
+    listing: listing(seen, title, employer, 'Porto Esempio',
+      `Guiderai il team, con budget e strategia. S&OP e gestione fornitori nella logistica. Contratto a tempo indeterminato.${salary} 2 giorni in ufficio e 3 giorni di smart working a settimana.`,
+      { sourceJobId: `demo-${id}`, url: `https://lavoro.example/annunci/${id}` }),
+    verification: { state: 'verified_open', checkedAt: ago(seen), note: 'Presente nella bacheca del datore (demo)' },
+  };
+  item.routes = routes(item, 36 + n, 39 + n, 9);
+  return item;
+}
+
+/** Rifà con le regole vere i report dei giorni scorsi e segna come segnalati gli annunci di oggi che vi compaiono. */
+function demoHistory(items: StoredItem[], applications: ApplicationEvent[]): { report: Report & { id: string }; version: number }[] {
+  const settings = demoSettings();
+  const tz = settings.schedule.timezone;
+  const today = localParts(new Date(), tz).date;
+  const past = PAST.map((p, n) => ({ p, item: pastItem(p, n) }));
+  // degli annunci di oggi, i primi tre arrivano dopo l'ultimo report: restano da proporre
+  const current = items.slice(3).map((i) => ({ i, item: structuredClone(i) }));
+  const out: { report: Report & { id: string }; version: number }[] = [];
+  for (let day = PAST_DAYS; day >= 1; day--) {
+    const runs = day === 4 ? ['08:00', '14:00'] : ['08:00'];
+    for (const [run, time] of runs.entries()) {
+      const now = zonedToUtc(addDays(today, -day), time, tz);
+      const at = now.toISOString();
+      const open = [
+        ...past.filter(({ p }) => p[0] >= day && day > p[1] && (p[0] > day || !p[5] || run > 0)).map((x) => x.item),
+        ...current.filter(({ i }) => Number(i.id) >= day).map((x) => x.item),
+      ];
+      for (const i of open) i.verification = { ...i.verification, checkedAt: at };
+      // tre giorni dopo la proposta, un annuncio alza la retribuzione: nel report è un aggiornamento
+      const raised = past[1]!.item;
+      if (day === 7) Object.assign(raised, { previous: raised.listing, updatedAt: at, listing: { ...raised.listing, description: raised.listing.description.replace('41.000 - 45.000', '43.000 - 48.000') } });
+      const coverage: Coverage = day === 6 ? 'partial' : 'complete';
+      const limits = [...(day === 6 ? ['Bacheca di esempio: non ha risposto per intero (demo)'] : []), 'Dati inventati per la demo.'];
+      const known = applications.filter((a) => a.createdAt <= at);
+      const report = buildReport({ opportunities: evaluate(open, settings, 1, known, now), settings, settingsVersion: 1, coverage, limits, now, earlier: out[out.length - 1]?.report ?? null });
+      const sent = new Set([...report.confirmed, ...report.clarify, ...report.updates].map((c) => c.id));
+      for (const i of open) if (sent.has(i.id)) Object.assign(i, { reportedAt: at, previous: null });
+      out.push({ report: { ...report, id: String(out.length + 1) }, version: run + 1 });
+    }
+  }
+  for (const { i, item } of current) i.reportedAt = item.reportedAt;
+  return out;
+}
+
+const historyEntry = (ref: ServerState['reports'][number], r: Report): HistoryEntry => ({
+  ...ref, coverage: r.coverage, target: r.target, counts: r.counts, stats: r.stats ?? null,
+  cards: (['confirmed', 'clarify', 'updates'] as const).flatMap((group) => r[group].map(({ id, employer, title, url, score }) => ({ id, group, employer, title, url, score }))),
+});
+
 const dayAgo = (n: number) => ago(n).slice(0, 10);
 const demoApplications = (): ApplicationEvent[] => [
   ['1', null, 'Vetrerie Ponente (demo)', 'Operations Manager', 'applied', 24, ''],
@@ -99,12 +173,17 @@ export function demoBackend(): Backend {
     ],
     reports: [], run: { id: '1', status: 'completed', trigger: 'schedule', startedAt: ago(0), finishedAt: ago(0), results: [{ name: 'Bacheca di esempio', ok: true, message: '24 annunci in bacheca, 7 da valutare' }], pending: 0 },
   };
+  for (const { report, version } of demoHistory(state.items, state.applications)) {
+    reports.push(report);
+    state.reports.unshift({ id: report.id, localDate: report.localDate, version, createdAt: report.generatedAt });
+  }
   let next = 100;
   const nope = (): never => { throw new ApiError('Nella demo questa azione non è disponibile: non ci sono server né rete.', 400); };
   return {
     demo: true,
     async state() { return structuredClone(state); },
     async report(id) { return reports.find((r) => r.id === id) ?? nope(); },
+    async history() { return structuredClone(state.reports.slice(0, 180).map((ref) => historyEntry(ref, reports.find((r) => r.id === ref.id)!))); },
     async exportAll() { return new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }); },
     async post<T>(action: string, body: any = {}): Promise<T> {
       const item = state.items.find((i) => i.id === String(body.id));
