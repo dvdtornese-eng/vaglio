@@ -6,6 +6,7 @@ import { Dialog } from './Dialog.tsx';
 import { Icon } from './icons.tsx';
 import { HueSlider, Swatch } from './Menu.tsx';
 import { CommandButton } from './Ribbon.tsx';
+import { deep } from './phone.ts';
 import { useApp } from './store.tsx';
 import { useUi } from './ui-state.tsx';
 
@@ -31,9 +32,13 @@ export function Nav() {
 export function TopBar() {
   const ui = useUi();
   const app = useApp();
+  const parent = deep(ui) ? PAGES.find((p) => p.path === (ui.page === 'annuncio' ? 'annunci' : ui.page)) : undefined;
   return (
     <header className="topbar">
-      <a className="brand" href="#/oggi"><Icon name="sieve" size={24} />Vaglio</a>
+      {/* dalla schermata Home non c'è il tasto «indietro» del browser: dentro una scheda sta sempre in alto */}
+      {parent
+        ? <a className="brand topbar-back" href={`#/${parent.path}`}><Icon name="chevronLeft" size={24} />{parent.label}</a>
+        : <a className="brand" href="#/oggi"><Icon name="sieve" size={24} />Vaglio</a>}
       <button type="button" className="topbar-try" aria-pressed={ui.trialOpen} onClick={() => ui.setTrialOpen(!ui.trialOpen)}>
         <Icon name="flask" size={18} />Prova{app.trying && <span className="dot" aria-label="(prova in corso)" />}
       </button>

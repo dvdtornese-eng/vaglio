@@ -42,3 +42,5 @@
   confermati; datore anonimo sugli aggregatori; candidatura senza ruolo da riconciliare
   (`tests/unit/review.test.ts`).
 - 2026-12-23 — Dal link pubblico del sito ospite (/p/…) si apre la demo invece di un errore di accesso.
+- 2026-12-23 — Telefono, secondo giro: pagine secondarie scaricate dopo l'apertura, file dell'app tenuti sul telefono
+  (`public/sw.js`, solo `assets/`), «indietro» nella barra in alto dentro le schede, collegamenti più larghi.

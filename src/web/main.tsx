@@ -7,6 +7,9 @@ import './themes.css';
 import './ribbon.css';
 import './dashboard.css';
 import './widgets/widgets.css';
+// fogli di pagine che si scaricano dopo: caricati qui perché phone.css resti l'ultimo
+import './candidature.css';
+import './report.css';
 import { httpBackend, type Backend, type ServerState } from './backend.ts';
 import { demoBackend } from './demo.ts';
 import { AppProvider } from './store.tsx';
@@ -49,5 +52,8 @@ function Root() {
     </main>
   );
 }
+
+// i file dell'app restano sul telefono: dalla seconda volta si apre subito (public/sw.js)
+if (import.meta.env.PROD && !demo && 'serviceWorker' in navigator) void navigator.serviceWorker.register('./sw.js').catch(() => {});
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Root /></StrictMode>);
