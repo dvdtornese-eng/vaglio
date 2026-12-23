@@ -21,6 +21,35 @@ function vg_schema(PDO $pdo): void
     ');
 }
 
+/** Cancella tutto ciò che è di una persona. Con $tieniPassword resta l'accesso in modalità autonoma. */
+function vg_cancella_persona(int $u, bool $tieniPassword = false): void
+{
+    foreach (['vg_annunci', 'vg_candidature', 'vg_criteri', 'vg_fonti', 'vg_giri', 'vg_report'] as $t) vg_q("DELETE FROM $t WHERE utente_id = ?", [$u]);
+    vg_q('DELETE FROM vg_chiavi WHERE utente_id = ?' . ($tieniPassword ? " AND chiave <> 'password'" : ''), [$u]);
+}
+
+/**
+ * Il sito ospite, eliminando un account, non conosce queste tabelle e può ridare lo stesso id a un account nuovo:
+ * ogni id resta legato alla data di creazione dell'account, e se cambia i dati di prima spariscono.
+ */
+function vg_intesta(int $u, string $creato): void
+{
+    $prima = vg_chiave($u, 'intestatario');
+    if ($prima === $creato) return;
+    if ($prima !== null) vg_cancella_persona($u);
+    vg_chiave_scrivi($u, 'intestatario', $creato);
+}
+
+/** Per la ricerca pianificata: l'account esiste ed è attivo? I dati di un account eliminato si cancellano qui. */
+function vg_persona_attiva(int $u): bool
+{
+    if (!vg_su_sito()) return true;
+    $r = vg_uno('SELECT attivo, creato FROM utenti WHERE id = ?', [$u]);
+    if ($r === null) { vg_cancella_persona($u); return false; }
+    vg_intesta($u, (string) $r['creato']);
+    return (bool) $r['attivo'];
+}
+
 function vg_ora(): string { return gmdate('Y-m-d\TH:i:s\Z'); }
 
 function vg_q(string $sql, array $p = []): PDOStatement
