@@ -5,7 +5,7 @@ e prepara un report in italiano. Si usa dal browser, anche da telefono.
 
 ## Cosa fa
 
-- Legge le bacheche di lavoro pubbliche che scegli (Greenhouse, Lever, Ashby, SmartRecruiters) e gli annunci che
+- Legge le bacheche di lavoro pubbliche che scegli (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Personio, Teamtailor, Pinpoint) e gli annunci che
   aggiungi tu, come link o come testo incollato.
 - Se vuoi, cerca anche con **Adzuna** e **Jooble**, con le tue chiavi gratuite. Ciò che trovano è una pista da
   verificare: conta solo dopo che hai controllato la pagina del datore.
@@ -99,7 +99,7 @@ della porta è in [docs/runbook.md](docs/runbook.md#porta-dellorologio-nel-sito-
 
 | Servizio | Quando | Cosa riceve |
 |---|---|---|
-| API pubbliche delle bacheche (Greenhouse, Lever, Ashby, SmartRecruiters) | a ogni ricerca | il codice della bacheca |
+| API e flussi pubblici delle bacheche (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Personio, Teamtailor, Pinpoint) | a ogni ricerca | il codice della bacheca |
 | [Adzuna](https://developer.adzuna.com/docs/terms_of_service) e [Jooble](https://it.jooble.org/api/about) | solo se salvi la chiave | parole cercate, luogo, raggio, Paese e la tua chiave |
 | Siti degli annunci che inserisci | quando li importi o ricontrolli | una normale richiesta della pagina |
 | [Transitous](https://transitous.org/api/) | solo se attivi il tragitto | il testo degli indirizzi da cercare (la partenza come la scrivi; per la sede, datore e città o l'indirizzo), coordinate, orari, mezzi |
