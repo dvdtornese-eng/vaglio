@@ -1,51 +1,62 @@
 import { useState, type FormEvent } from 'react';
-import { normalizeEmployer } from '../../domain/employer.ts';
-import { fold } from '../../domain/text.ts';
-import { localParts } from '../../domain/time.ts';
-import { APPLICATION_STATUSES, STATUS_LABEL, type ApplicationEvent, type ApplicationStatus } from '../../domain/types.ts';
+import { agenda, applicationStats, isClosed, nextSteps, type Application, type Step } from '../../domain/applications.ts';
+import { APPLICATION_STATUSES, SENT_STATUSES, STATUS_LABEL, type ApplicationStatus } from '../../domain/types.ts';
 import { usePointerDrag } from '../drag.tsx';
+import { ago, newId, useApplications } from '../followup.ts';
 import { Icon } from '../icons.tsx';
 import { useApp } from '../store.tsx';
 import { Empty, Field, day } from '../ui.tsx';
 import { useUi } from '../ui-state.tsx';
-
-/** Gli eventi dello stesso datore e ruolo, dal più vecchio al più recente: l'ultimo è lo stato attuale. */
-function groupEntries(events: ApplicationEvent[]): ApplicationEvent[][] {
-  const groups = new Map<string, ApplicationEvent[]>();
-  const sorted = [...events].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || Number(a.id) - Number(b.id));
-  for (const e of sorted) {
-    const key = `${normalizeEmployer(e.employer) || fold(e.employer)}|${fold(e.title)}`;
-    groups.set(key, [...(groups.get(key) ?? []), e]);
-  }
-  return [...groups.values()].reverse();
-}
+import { Candidatura } from './Candidatura.tsx';
+import '../candidature.css';
 
 /** Le colonne sempre in vista; le altre compaiono solo se hanno qualcosa. */
 const PIPELINE: ApplicationStatus[] = ['saved', 'ready', 'applied', 'interview', 'offer', 'rejected'];
 
-const StatusSelect = ({ value, onChange }: { value: ApplicationStatus; onChange: (v: ApplicationStatus) => void }) => (
+export const StatusSelect = ({ value, onChange }: { value: ApplicationStatus; onChange: (v: ApplicationStatus) => void }) => (
   <select value={value} onChange={(e) => onChange(e.target.value as ApplicationStatus)}>
     {APPLICATION_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
   </select>
 );
 
-export function Candidature() {
+export const URGENCY_LABEL = { late: 'In ritardo', today: 'Oggi', soon: 'In programma', later: 'Più avanti' } as const;
+export const StepChip = ({ step }: { step: Step }) => (
+  <span className={`step-chip is-${step.urgency}`}>
+    <span className="sr-only">Prossimo passo ({URGENCY_LABEL[step.urgency]}): </span>
+    {step.urgency === 'late' && <strong>In ritardo: </strong>}{step.urgency === 'today' && <strong>Oggi: </strong>}
+    {step.text}{step.due && step.urgency !== 'late' && step.urgency !== 'today' && step.kind !== 'interview' ? `, ${day(step.due)}` : ''}
+  </span>
+);
+
+export function Candidature({ id }: { id?: string }) {
+  return id ? <Candidatura key={id} id={id} /> : <Elenco />;
+}
+
+const readView = () => { try { return localStorage.getItem('vaglio.candidature') === 'elenco' ? 'elenco' : 'bacheca'; } catch { return 'bacheca'; } };
+
+function Elenco() {
   const app = useApp();
   const ui = useUi();
-  const groups = groupEntries(app.server.applications);
-  const statusOf = (g: ApplicationEvent[]) => g[g.length - 1]!.status;
+  const data = useApplications();
+  const { applications, context, employerOf } = data;
+  const [view, setView] = useState<'bacheca' | 'elenco'>(readView);
+  const [search, setSearch] = useState('');
+  const [closed, setClosed] = useState(false);
+  const choose = (v: 'bacheca' | 'elenco') => { setView(v); try { localStorage.setItem('vaglio.candidature', v); } catch { /* memoria non disponibile */ } };
 
-  const listingOf = (g: ApplicationEvent[]) => [...g].reverse().find((e) => e.opportunityId && app.opportunities.some((o) => o.id === e.opportunityId))?.opportunityId ?? null;
-  const moveTo = (g: ApplicationEvent[], status: ApplicationStatus) => {
-    const current = g[g.length - 1]!;
-    if (current.status === status) return;
-    void app.logStatus({ opportunityId: listingOf(g), employer: current.employer, title: current.title }, status, `${current.title || current.employer}: ora in «${STATUS_LABEL[status]}».`);
+  const q = search.trim().toLowerCase();
+  const shown = applications.filter((a) => !q || `${a.title} ${employerOf(a)} ${a.followUp.contact}`.toLowerCase().includes(q));
+  const stats = applicationStats(applications);
+
+  const moveTo = (a: Application, status: ApplicationStatus) => {
+    if (a.status === status) return;
+    void app.logStatus({ opportunityId: data.listingOf(a)?.id ?? null, employer: a.employer, title: a.title }, status, `${a.title || employerOf(a)}: ora in «${STATUS_LABEL[status]}».`);
   };
-  const drag = usePointerDrag('data-column', (id, column) => {
-    const g = groups.find((x) => x[0]!.id === id);
-    if (g) moveTo(g, column as ApplicationStatus);
+  const drag = usePointerDrag('data-column', (key, column) => {
+    const a = applications.find((x) => x.id === key);
+    if (a) moveTo(a, column as ApplicationStatus);
   });
-  const columns = APPLICATION_STATUSES.filter((s) => PIPELINE.includes(s) || groups.some((g) => statusOf(g) === s));
+  const columns = APPLICATION_STATUSES.filter((s) => PIPELINE.includes(s) || shown.some((a) => a.status === s));
 
   return (
     <>
@@ -56,35 +67,173 @@ export function Candidature() {
         </div>
       </div>
 
+      {applications.length > 0 && (
+        <dl className="app-stats">
+          <div><dt>Aperte</dt><dd>{stats.open}</dd></div>
+          <div><dt>Inviate</dt><dd>{stats.sent}</dd></div>
+          <div><dt>Con risposta</dt><dd>{stats.answered}<small> su {stats.sent}</small></dd></div>
+          <div><dt>Colloqui</dt><dd>{stats.interviews}</dd></div>
+          <div><dt>Offerte</dt><dd>{stats.offers}</dd></div>
+        </dl>
+      )}
+
+      {applications.length > 0 && <Agenda />}
+
       <AddForm />
 
-      {groups.length === 0 ? (
+      {applications.length === 0 ? (
         <Empty title="Nessuna candidatura segnata"><p>Aggiungine una qui sopra, oppure segnala dalla scheda di un annuncio.</p></Empty>
       ) : (
         <>
-          <p className="hint">Trascina una candidatura dalla maniglia in un'altra colonna, oppure usa «Sposta in».</p>
-          <div className={`board${drag.dragging ? ' is-dragging' : ''}`} data-autoscroll tabIndex={0} role="region" aria-label="Candidature per stato">
-            {columns.map((status) => {
-              const mine = groups.filter((g) => statusOf(g) === status);
-              return (
-                <section key={status} className={`column${mine.length ? '' : ' is-empty'}${drag.dragging && drag.over === status ? ' target' : ''}`} data-column={status} aria-labelledby={`stato-${status}`}>
-                  <h2 id={`stato-${status}`}>{STATUS_LABEL[status]} <span>{mine.length}</span></h2>
-                  {mine.map((g) => (
-                    <Entry
-                      key={g[0]!.id} events={g} listingId={listingOf(g)} dragging={drag.dragging === g[0]!.id}
-                      onHandle={(e) => drag.start(e, g[0]!.id, g[g.length - 1]!.title || g[g.length - 1]!.employer)}
-                      onMove={(s) => { moveTo(g, s); ui.announce(`Spostata in ${STATUS_LABEL[s]}`); }}
-                    />
-                  ))}
-                  {!mine.length && <p className="column-none">Vuota</p>}
-                </section>
-              );
-            })}
+          <div className="row app-toolbar">
+            <div className="segmented" role="group" aria-label="Come vederle">
+              <button type="button" aria-pressed={view === 'bacheca'} onClick={() => choose('bacheca')}>Bacheca</button>
+              <button type="button" aria-pressed={view === 'elenco'} onClick={() => choose('elenco')}>Elenco</button>
+            </div>
+            <input type="search" aria-label="Cerca tra le candidature" placeholder="Cerca ruolo, datore, contatto" value={search} onChange={(e) => setSearch(e.target.value)} />
+            {view === 'elenco' && (
+              <label className="check"><input type="checkbox" checked={closed} onChange={(e) => setClosed(e.target.checked)} /><span>Mostra anche le chiuse</span></label>
+            )}
           </div>
+
+          {shown.length === 0 ? <Empty title="Nessuna candidatura con queste parole" /> : view === 'bacheca' ? (
+            <>
+              <p className="hint">Trascina una candidatura dalla maniglia in un'altra colonna, oppure usa «Sposta in».</p>
+              <div className={`board${drag.dragging ? ' is-dragging' : ''}`} data-autoscroll tabIndex={0} role="region" aria-label="Candidature per stato">
+                {columns.map((status) => {
+                  const mine = shown.filter((a) => a.status === status);
+                  return (
+                    <section key={status} className={`column${mine.length ? '' : ' is-empty'}${drag.dragging && drag.over === status ? ' target' : ''}`} data-column={status} aria-labelledby={`stato-${status}`}>
+                      <h2 id={`stato-${status}`}>{STATUS_LABEL[status]} <span>{mine.length}</span></h2>
+                      {mine.map((a) => (
+                        <Ticket
+                          key={a.id} a={a} dragging={drag.dragging === a.id}
+                          onHandle={(e) => drag.start(e, a.id, a.title || employerOf(a))}
+                          onMove={(s) => { moveTo(a, s); ui.announce(`Spostata in ${STATUS_LABEL[s]}`); }}
+                        />
+                      ))}
+                      {!mine.length && <p className="column-none">Vuota</p>}
+                    </section>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
+            <Rows list={shown.filter((a) => closed || q || !isClosed(a.status))} context={context} />
+          )}
         </>
       )}
       {drag.ghost}
     </>
+  );
+}
+
+/** Ciò che chiede attenzione adesso: ogni voce si può aprire, chiudere o rimandare senza cambiare pagina. */
+function Agenda() {
+  const app = useApp();
+  const { applications, context, employerOf, today } = useApplications();
+  const [saving, setSaving] = useState(false);
+  const [all, setAll] = useState(false);
+  const items = agenda(applications, context);
+  const shown = all ? items : items.slice(0, 5);
+  const days = app.saved.applications.followUpDays;
+
+  const write = async (a: Application, patch: Partial<Application['followUp']>, ok: string) => {
+    setSaving(true);
+    await app.act('seguito', { key: a.keys[0], data: { ...a.followUp, ...patch }, old: a.keys.slice(1) }, ok);
+    setSaving(false);
+  };
+  const later = (date: string) => new Date(Date.parse(`${date}T12:00:00Z`) + 3 * 86_400_000).toISOString().slice(0, 10);
+
+  return (
+    <section className="panel" aria-labelledby="da-fare">
+      <div className="agenda-head">
+        <h2 id="da-fare">Da fare <span className="count">{items.length}</span></h2>
+        <label className="inline">
+          Sollecito dopo
+          <select value={days} onChange={(e) => { void app.saveSettings({ ...app.saved, applications: { ...app.saved.applications, followUpDays: Number(e.target.value) } }); }}>
+            {[...new Set([5, 7, 10, 14, 21, 30, days])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n} giorni</option>)}
+          </select>
+        </label>
+      </div>
+      {items.length === 0 ? <p className="hint">Niente che chieda attenzione adesso.</p> : (
+        <ul className="agenda">
+          {shown.map(({ app: a, step }) => (
+            <li key={`${a.id}-${step.kind}`}>
+              <div>
+                <StepChip step={step} />
+                <p><a href={`#/candidature/${a.id}`}>{a.title || 'Ruolo non indicato'}<span className="hint">, {employerOf(a)}</span></a></p>
+              </div>
+              <div className="row">
+                {step.kind === 'mine' ? (
+                  <button type="button" className="small" disabled={saving} onClick={() => {
+                    void write(a, { nextStep: null, activities: [...a.followUp.activities, { id: newId(), kind: 'note' as const, date: today, text: `Fatto: ${step.text}` }].slice(-200) }, 'Segnato come fatto.');
+                  }}><Icon name="check" size={16} />Fatto<span className="sr-only">: {step.text}</span></button>
+                ) : step.kind !== 'interview' && step.kind !== 'closed' && step.kind !== 'changed' && (
+                  <button type="button" className="small" disabled={saving} onClick={() => { void write(a, { snoozedUntil: later(today) }, 'Rimandato di 3 giorni.'); }}>
+                    Fra 3 giorni<span className="sr-only">: {step.text}, {a.title}</span>
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {items.length > 5 && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? 'Mostra meno' : `Mostra tutte (${items.length})`}</button>}
+    </section>
+  );
+}
+
+function since(a: Application, today: string): string {
+  if (a.status === 'applied' && a.sentOn) return `Inviata ${ago(a.sentOn, today)}`;
+  return a.statusSince ? `${STATUS_LABEL[a.status]}: ${ago(a.statusSince, today)}` : STATUS_LABEL[a.status];
+}
+
+function Ticket({ a, dragging, onHandle, onMove }: { a: Application; dragging: boolean; onHandle: (e: React.PointerEvent) => void; onMove: (s: ApplicationStatus) => void }) {
+  const { context, employerOf, openQuestions, today } = useApplications();
+  const employer = employerOf(a);
+  const name = `${a.title || 'ruolo non indicato'}, ${employer}`;
+  const step = nextSteps(a, context(a))[0];
+  const open = openQuestions(a);
+  return (
+    <article className={`ticket${dragging ? ' dragging' : ''}`}>
+      <div className="ticket-head">
+        <div>
+          <h3><a href={`#/candidature/${a.id}`}>{a.title || 'Ruolo non indicato'}</a></h3>
+          <p>{employer}</p>
+        </div>
+        <span className="handle icon-button" aria-hidden="true" title="Trascina" onPointerDown={onHandle}><Icon name="grip" size={18} /></span>
+      </div>
+      <p className="hint">{since(a, today)}</p>
+      {step && <StepChip step={step} />}
+      {open > 0 && step?.kind !== 'questions' && !isClosed(a.status) && !SENT_STATUSES.includes(a.status) && <p className="hint">{open} da chiarire</p>}
+      <label className="pick">
+        <span>Sposta in<span className="sr-only">: {name}</span></span>
+        <StatusSelect value={a.status} onChange={onMove} />
+      </label>
+    </article>
+  );
+}
+
+function Rows({ list, context }: { list: Application[]; context: ReturnType<typeof useApplications>['context'] }) {
+  const { employerOf, today } = useApplications();
+  if (!list.length) return <Empty title="Nessuna candidatura aperta" />;
+  // prima quelle con qualcosa da fare, poi le più recenti
+  const rank = { late: 0, today: 1, soon: 2, later: 3 };
+  const rows = list.map((a) => ({ a, step: nextSteps(a, context(a))[0] }))
+    .sort((x, y) => (x.step ? rank[x.step.urgency] : 4) - (y.step ? rank[y.step.urgency] : 4));
+  return (
+    <ul className="app-rows">
+      {rows.map(({ a, step }) => (
+        <li key={a.id}>
+          <a href={`#/candidature/${a.id}`}>
+            <span className="app-row-main"><strong>{a.title || 'Ruolo non indicato'}</strong><span className="hint">{employerOf(a)}</span></span>
+            <span className="app-row-state"><span className="tag">{STATUS_LABEL[a.status]}</span><span className="hint">{since(a, today)}</span></span>
+            <span className="app-row-step">{step && <StepChip step={step} />}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -115,86 +264,5 @@ function AddForm() {
         <div className="row"><button className="primary" disabled={saving}>Aggiungi</button></div>
       </form>
     </details>
-  );
-}
-
-function Entry({ events, listingId, dragging, onHandle, onMove }: {
-  events: ApplicationEvent[]; listingId: string | null; dragging: boolean;
-  onHandle: (e: React.PointerEvent) => void; onMove: (s: ApplicationStatus) => void;
-}) {
-  const app = useApp();
-  const current = events[events.length - 1]!;
-  const [form, setForm] = useState<{ status: ApplicationStatus; date: string; note: string } | null>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const name = `${current.title || 'ruolo non indicato'}, ${current.employer}`;
-
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    const ok = await app.act('candidatura', { ...form!, opportunityId: listingId, employer: current.employer, title: current.title }, 'Stato aggiornato.');
-    setSaving(false);
-    if (ok) setForm(null);
-  };
-
-  return (
-    <article className={`ticket${dragging ? ' dragging' : ''}`}>
-      <div className="ticket-head">
-        <div>
-          <h3>{current.title || 'Ruolo non indicato'}</h3>
-          <p>{current.employer}</p>
-        </div>
-        <span className="handle icon-button" aria-hidden="true" title="Trascina" onPointerDown={onHandle}><Icon name="grip" size={18} /></span>
-      </div>
-      <p className="hint">{day(current.date)}</p>
-      {current.note && <p className="ticket-note">{current.note}</p>}
-      {listingId && <a href={`#/annuncio/${listingId}`}>Apri l'annuncio<span className="sr-only">: {name}</span></a>}
-
-      <label className="pick">
-        <span>Sposta in<span className="sr-only">: {name}</span></span>
-        <select value={current.status} onChange={(e) => onMove(e.target.value as ApplicationStatus)}>
-          {APPLICATION_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-        </select>
-      </label>
-
-      {form ? (
-        <form className="form" onSubmit={save} aria-label={`Cambia stato: ${name}`}>
-          <Field label="Nuovo stato"><StatusSelect value={form.status} onChange={(status) => setForm({ ...form, status })} /></Field>
-          <Field label="Data"><input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
-          <Field label="Nota"><textarea maxLength={2000} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
-          <div className="row">
-            <button className="primary small" disabled={saving}>Salva</button>
-            <button type="button" className="small" onClick={() => setForm(null)}>Annulla</button>
-          </div>
-        </form>
-      ) : (
-        <button type="button" className="link" onClick={() => setForm({ status: current.status, date: localParts(new Date(), app.settings.schedule.timezone).date, note: '' })}>
-          Annota con data e nota<span className="sr-only">: {name}</span>
-        </button>
-      )}
-
-      <details>
-        <summary>Storico ({events.length})<span className="sr-only">: {name}</span></summary>
-        <ul className="history">
-          {[...events].reverse().map((e) => (
-            <li key={e.id}>
-              <p><strong>{STATUS_LABEL[e.status]}</strong>, {day(e.date)}</p>
-              {e.note && <p className="hint">{e.note}</p>}
-              {removing === e.id ? (
-                <div className="row">
-                  <span>Eliminare questa voce?</span>
-                  <button type="button" className="small danger" onClick={() => app.act('candidatura-togli', { id: e.id }, 'Voce eliminata.')}>Sì, elimina</button>
-                  <button type="button" className="small" autoFocus onClick={() => setRemoving(null)}>Annulla</button>
-                </div>
-              ) : (
-                <button type="button" className="link" onClick={() => setRemoving(e.id)}>
-                  Elimina voce<span className="sr-only">: {STATUS_LABEL[e.status]}, {day(e.date)}, {name}</span>
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </details>
-    </article>
   );
 }
