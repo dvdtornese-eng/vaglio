@@ -20,3 +20,7 @@
   data di prova, sede presa a caso cercando il nome del datore, cammino fermato a 15 minuti, «treno» che comprendeva la
   metropolitana, 390 px con la tabella schiacciata). Nuove regolazioni: orari per giorno, flessibilità, non prima di /
   a casa entro, passo, minuti aggiunti, preferenza del percorso, lunga percorrenza, sede da confermare.
+- 2026-12-23 — Revisione indipendente: sul sito ospite un id riusato non eredita i dati di un account eliminato;
+  retribuzioni non più confuse con budget e bonus; giorni in ufficio contraddittori o full remote negato non più
+  confermati; datore anonimo sugli aggregatori; candidatura senza ruolo da riconciliare
+  (`tests/unit/review.test.ts`).

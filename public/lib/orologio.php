@@ -40,6 +40,7 @@ function vg_orologio_passo(): array
         $u = (int) $r['utente_id'];
         // i criteri di una persona (o una fonte malformata) non devono fermare la ricerca delle altre
         try {
+            if (!vg_persona_attiva($u)) continue;
             $data = vg_dovuto((object) vg_criteri($u)[1]);
             $giro = vg_uno("SELECT * FROM vg_giri WHERE utente_id = ? AND stato = 'running'", [$u]);
             if (!$giro && $data !== null && !vg_uno('SELECT 1 FROM vg_giri WHERE utente_id = ? AND chiave = ?', [$u, "piano:$data"])) $giro = vg_giro_avvia($u, 'schedule', "piano:$data");
@@ -60,6 +61,7 @@ function vg_orologio_passo(): array
  */
 function vg_report_dovuto(int $u): bool
 {
+    if (!vg_persona_attiva($u)) return false;
     $p = vg_criteri($u)[1]->schedule ?? null;
     if (empty($p->enabled) || ($p->serverReport ?? false) !== true) return false;
     $g = vg_uno("SELECT * FROM vg_giri WHERE utente_id = ? AND origine = 'schedule' ORDER BY id DESC LIMIT 1", [$u]);

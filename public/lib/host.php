@@ -57,7 +57,10 @@ function vg_utente(): ?int
         if (utente_autenticato() === null) return null;
         require_once TORNIL_PRIVATO . '/db.php';
         $u = utente_corrente();
-        return $u === null ? null : (int) $u['id'];
+        if ($u === null) return null;
+        vg_db();
+        vg_intesta((int) $u['id'], (string) $u['creato']);
+        return (int) $u['id'];
     }
     vg_sessione();
     return empty($_SESSION['vg_entrato']) ? null : 1;
