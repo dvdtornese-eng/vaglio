@@ -377,9 +377,10 @@ describe('più persone sullo stesso sito', () => {
     await php(`${db} $d->exec("INSERT INTO vg_annunci (id, utente_id, chiave, annuncio, verifica_stato, verifica_data, verifica_nota, visto, aggiornato) VALUES (77, 2, 'k', '{}', 'verified_open', 'x', '', 'x', 'x');
       INSERT INTO vg_candidature (id, utente_id, datore, titolo, stato, nota, creato) VALUES (77, 2, 'd', 't', 'saved', '', 'x');
       INSERT INTO vg_fonti (id, utente_id, tipo, codice, nome) VALUES (77, 2, 'greenhouse', 'zorblat', 'n');
+      INSERT INTO vg_seguiti (utente_id, chiave, json, aggiornato) VALUES (2, 'annuncio:77', '{}', 'x');
       INSERT INTO vg_report (id, utente_id, data_locale, versione, creato, json) VALUES (77, 2, '2026-12-23', 1, 'x', '{}');
       INSERT INTO vg_giri (id, utente_id, chiave, origine, stato, iniziato, coda, esiti) VALUES (77, 2, 'k', 'manual', 'running', 'x', '[]', '[]');");`);
-    const dump = () => php(`${db} foreach (['annunci', 'candidature', 'fonti', 'report', 'giri'] as $t) echo json_encode($d->query("SELECT * FROM vg_$t WHERE utente_id = 2")->fetchAll(PDO::FETCH_ASSOC));`);
+    const dump = () => php(`${db} foreach (['annunci', 'candidature', 'seguiti', 'fonti', 'report', 'giri'] as $t) echo json_encode($d->query("SELECT * FROM vg_$t WHERE utente_id = 2")->fetchAll(PDO::FETCH_ASSOC));`);
     const before = await dump();
     expect((await client.send('/api.php?azione=report&id=77')).status).toBe(404);
     expect((await client.send('/api.php?azione=esporta')).json).toMatchObject({ items: [], applications: [], sources: [], reports: [], run: null });
@@ -388,8 +389,74 @@ describe('più persone sullo stesso sito', () => {
     expect((await client.post('candidatura', { opportunityId: 77, status: 'saved', employer: 'x' })).status).toBe(404);
     for (const azione of ['fonte-modifica', 'fonte-togli', 'giro-passo', 'giro-annulla', 'percorsi', 'annuncio-togli', 'candidatura-togli']) await client.ok(azione, { id: 77 });
     await client.ok('report-salva', { report: { localDate: '2026-12-23' }, ids: [77] });
+    await client.ok('seguito', { key: 'annuncio:77', data: null, old: ['annuncio:77'] });
     await client.ok('cancella-tutto', { confirm: 'CANCELLA' });
     expect(await dump()).toBe(before);
+  });
+});
+
+describe('storico dei report', () => {
+  const card = (id: string, extra: Record<string, unknown> = {}) => ({ id, employer: 'Zorblat', title: 'Buyer', url: `https://jobs.example.com/${id}`, score: 60, reasons: ['non serve'], ...extra });
+  const report = (localDate: string) => ({
+    schemaVersion: 1, localDate, coverage: 'complete', target: 10, counts: { confirmed: 1, missing: 9, clarify: 0, updates: 1 },
+    confirmed: [card('1')], clarify: [], updates: [card('2')], limits: ['x'],
+    stats: { total: 3, groups: { confirmed: 1, clarify: 0, excluded: 2, unverifiable: 0 }, stops: [{ id: 'role', label: 'Ruolo', stops: 2, only: 2, asks: 0 }] },
+  });
+
+  it('dal più recente, in forma breve', async () => {
+    const { client } = await app();
+    expect((await client.send('/api.php?azione=storico')).json).toEqual({ ok: true, reports: [] });
+    await client.ok('report-salva', { report: report('2026-12-22'), ids: [] });
+    await client.ok('report-salva', { report: report('2026-12-23'), ids: [] });
+    await client.ok('report-salva', { report: report('2026-12-23'), ids: [] });
+    const { reports } = (await client.send('/api.php?azione=storico')).json;
+    expect(reports.map((r: any) => [r.localDate, r.version])).toEqual([['2026-12-23', 2], ['2026-12-23', 1], ['2026-12-22', 1]]);
+    const { stats, counts } = report('2026-12-22');
+    expect(reports[2]).toEqual({
+      id: expect.any(String), localDate: '2026-12-22', version: 1, createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), coverage: 'complete', target: 10, counts, stats,
+      cards: [
+        { id: '1', group: 'confirmed', employer: 'Zorblat', title: 'Buyer', url: 'https://jobs.example.com/1', score: 60 },
+        { id: '2', group: 'updates', employer: 'Zorblat', title: 'Buyer', url: 'https://jobs.example.com/2', score: 60 },
+      ],
+    });
+  });
+
+  it('un report incompleto o strano non fa errore: valori sicuri', async () => {
+    const { client } = await app();
+    await client.ok('report-salva', { report: { localDate: '2026-12-22' }, ids: [] });
+    await client.ok('report-salva', { report: {
+      localDate: '2026-12-23', coverage: ['x'], target: 'dieci', counts: 'no', stats: { total: '3', groups: 1 },
+      confirmed: 'no', clarify: [null, 7, {}, { id: 5, employer: { x: 1 }, score: -1 }], updates: { a: card('9', { title: ['x'] }) },
+    }, ids: [] });
+    await client.ok('report-salva', { report: { localDate: '2026-12-24', stats: { total: 2, groups: {}, stops: ['x', { id: 'role' }] } }, ids: [] });
+    const r = await client.send('/api.php?azione=storico');
+    expect(r.status, r.body).toBe(200);
+    const [partialStats, odd, empty] = r.json.reports;
+    const zero = { confirmed: 0, missing: 0, clarify: 0, updates: 0 };
+    expect(empty).toMatchObject({ coverage: 'partial', target: 0, counts: zero, stats: null, cards: [] });
+    expect(odd).toMatchObject({ coverage: 'partial', target: 0, counts: zero, stats: null });
+    expect(odd.cards).toEqual([
+      { id: '5', group: 'clarify', employer: '', title: '', url: '', score: 0 },
+      { id: '9', group: 'updates', employer: 'Zorblat', title: '', url: 'https://jobs.example.com/9', score: 60 },
+    ]);
+    expect(partialStats.stats).toEqual({ total: 2, groups: { confirmed: 0, clarify: 0, excluded: 0, unverifiable: 0 }, stops: [{ id: 'role', label: '', stops: 0, only: 0, asks: 0 }] });
+  });
+
+  it('solo i propri report, al massimo 180', async () => {
+    const { client, data, port } = await app();
+    await run('php', ['-r', `$d = new PDO('sqlite:' . getenv('DB'));
+      $q = $d->prepare('INSERT INTO vg_report (utente_id, data_locale, versione, creato, json) VALUES (?,?,?,?,?)');
+      for ($i = 1; $i <= 185; $i++) $q->execute([1, '2026-12-23', $i, 'x', '{}']);
+      $q->execute([1, '2026-12-24', 1, 'x', 'non è json']);
+      $q->execute([2, '2026-12-23', 1, 'x', '{"confirmed":[{"id":"segreto"}]}']);`], { cwd: ROOT, env: { ...cleanEnv(), DB: join(data, 'vaglio.sqlite') } });
+    const r = await client.send('/api.php?azione=storico');
+    expect(r.status, r.body).toBe(200);
+    expect(r.json.reports).toHaveLength(180);
+    expect(r.json.reports[0]).toMatchObject({ localDate: '2026-12-24', coverage: 'partial', stats: null, cards: [] });
+    expect(r.json.reports[1].version).toBe(185);
+    expect(r.body).not.toContain('segreto');
+    const anonymous = new Client(port);
+    expect((await anonymous.send('/api.php?azione=storico')).body).not.toContain('2026-12');
   });
 });
 
@@ -559,5 +626,41 @@ describe('ricerche con Adzuna e Jooble', () => {
     writeFileSync(join(net, 'mappa.json'), JSON.stringify(map));
     await client.ok('importa-link', { url: 'http://www.adzuna.it/details/1' });
     expect((await client.state()).items[0].verification.state).toBe('unverifiable');
+  });
+});
+
+describe('seguito delle candidature', () => {
+  it('si salva, si riassorbe sotto la chiave nuova, si cancella e si esporta', async () => {
+    const { client } = await app();
+    expect((await client.state()).followUps).toEqual({});
+    await client.ok('seguito', { key: 'nome:zorblat|planner', data: { contact: 'Persona di prova' } });
+    await client.ok('seguito', { key: 'annuncio:1', data: { contact: 'Persona di prova', documents: 'CV di prova' }, old: ['nome:zorblat|planner'] });
+    expect((await client.state()).followUps).toEqual({ 'annuncio:1': { contact: 'Persona di prova', documents: 'CV di prova' } });
+    expect((await client.send('/api.php?azione=esporta')).json.followUps['annuncio:1'].contact).toBe('Persona di prova');
+    await client.ok('seguito', { key: 'annuncio:1', data: null });
+    expect((await client.state()).followUps).toEqual({});
+  });
+
+  it('rifiuta chiavi estranee, dati non a oggetto e documenti enormi', async () => {
+    const { client } = await app();
+    for (const body of [{ key: 'password', data: {} }, { key: 'nome:a', data: [1] }, { key: 'nome:a', data: 'x' }, { data: {} }]) {
+      expect((await client.post('seguito', body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await client.post('seguito', { key: 'nome:a', data: { contact: 'x'.repeat(41_000) } })).status).toBe(413);
+  });
+
+  it("togliere un annuncio non lascia la candidatura al numero che verrà riusato", async () => {
+    const { client } = await app();
+    const testo = { title: 'Planner', description: 'Testo di prova', employer: 'Quux Fittizia' };
+    const id = (await client.ok('importa-testo', testo)).id;
+    await client.ok('candidatura', { opportunityId: id, employer: 'Quux Fittizia', title: 'Planner', status: 'applied' });
+    await client.ok('seguito', { key: `annuncio:${id}`, data: { contact: 'Persona di prova' } });
+    await client.ok('annuncio-togli', { id });
+    const nuovo = (await client.ok('importa-testo', { ...testo, title: 'Buyer', employer: 'Altra Fittizia' })).id;
+    const s = await client.state();
+    const [candidatura] = s.applications;
+    expect(candidatura.opportunityId).not.toBe(nuovo);
+    expect(Number(candidatura.opportunityId)).toBeLessThan(0);
+    expect(Object.keys(s.followUps)).toEqual([`annuncio:${candidatura.opportunityId}`]);
   });
 });

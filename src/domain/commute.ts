@@ -87,8 +87,10 @@ const km = (a: Candidate, b: Candidate): number =>
   Math.hypot((a.lat - b.lat) * 111, (a.lon - b.lon) * 111 * Math.cos((a.lat * Math.PI) / 180));
 
 /** Parole che non distinguono un indirizzo da un altro. */
-const ROAD = new Set(['via', 'viale', 'piazza', 'piazzale', 'piazzetta', 'corso', 'largo', 'vicolo', 'strada', 'del', 'della', 'dei', 'degli', 'delle']);
-const keywords = (text: string) => words(fold(text)).split(' ').filter((w) => w.length > 2 && !/^\d+$/.test(w) && !ROAD.has(w));
+const ROAD = new Set(['via', 'viale', 'piazza', 'piazzale', 'piazzetta', 'corso', 'largo', 'vicolo', 'strada', 'alzaia', 'ripa', 'foro', 'street', 'road', 'avenue']);
+const FILLER = new Set(['del', 'della', 'dei', 'degli', 'delle']);
+const tokens = (text: string) => words(fold(text)).split(' ');
+const keywords = (text: string) => tokens(text).filter((w) => w.length > 2 && !/^\d+$/.test(w) && !ROAD.has(w) && !FILLER.has(w));
 
 /** Un indirizzo vero: una parola come "via" seguita da un numero civico. Un CAP o "2 giorni in sede" non lo sono. */
 export const looksLikeAddress = (text: string): boolean =>
@@ -101,10 +103,13 @@ export const looksLikeAddress = (text: string): boolean =>
  */
 export function pickDestination(places: Candidate[], wanted: { employer: string } | { address: string }): Destination | null {
   if ('address' in wanted) {
-    // l'ultima parte dopo la virgola di solito è la città: da sola non dice quale via
+    // la via è la parte che dice «via», «piazza»…: la città può venire prima o dopo e da sola non dice quale via
     const parts = wanted.address.split(',');
-    const keys = keywords((parts.length > 1 ? parts.slice(0, -1) : parts).join(' '));
-    const found = places.find((p) => p.precision !== 'zona' && keywords(p.name).some((w) => keys.includes(w)));
+    const keys = keywords(parts.find((part) => tokens(part).some((w) => ROAD.has(w))) ?? parts[0]!);
+    // tutte le parole della via: «Via Giuseppe Mazzini» non è «Via Giuseppe Verdi»
+    const found = keys.length
+      ? places.find((p) => p.precision !== 'zona' && keys.every((k) => keywords(p.name).includes(k)))
+      : undefined;
     return found ? { label: found.label, lat: found.lat, lon: found.lon, precision: found.precision } : null;
   }
   const employer = normalizeEmployer(wanted.employer);

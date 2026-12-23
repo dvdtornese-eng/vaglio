@@ -2,7 +2,7 @@
 /**
  * Vaglio: l'archivio privato sul server. Il server conserva e va a leggere le fonti; il giudizio sugli annunci
  * (regole, punteggi, report) lo fa l'app nel browser, con un solo codice provato (src/domain).
- *   GET  api.php?azione=stato | report&id=N | esporta | luoghi&q=…
+ *   GET  api.php?azione=stato | report&id=N | storico | esporta | luoghi&q=…
  *   POST api.php?azione=…  con l'intestazione X-CSRF-Token (vedi lo switch qui sotto)
  * Sul sito viene eseguito solo dopo l'accesso; ognuno vede e tocca solo le proprie cose.
  */
@@ -84,6 +84,8 @@ function vg_esegui(): never
             case 'report':
                 $r = vg_uno('SELECT json FROM vg_report WHERE id = ? AND utente_id = ?', [(int) ($_GET['id'] ?? 0), $u]) ?? vg_errore('Report non trovato.', 404);
                 vg_json(['ok' => true, 'report' => json_decode($r['json'])]);
+            case 'storico':
+                vg_json(['ok' => true, 'reports' => vg_storico($u)]);
             case 'esporta':
                 $tutto = vg_stato($u);
                 $tutto['reports'] = array_map(static fn(array $r) => json_decode($r['json']), vg_tutti('SELECT json FROM vg_report WHERE utente_id = ? ORDER BY id', [$u]));
@@ -198,6 +200,7 @@ function vg_esegui(): never
             vg_json(['ok' => true]);
         case 'annuncio-togli':
             vg_q('DELETE FROM vg_annunci WHERE id = ? AND utente_id = ?', [$id, $u]);
+            vg_stacca_candidature($u, $id);
             vg_json(['ok' => true]);
 
         case 'candidatura':
@@ -227,6 +230,10 @@ function vg_esegui(): never
         case 'cancella-tutto':
             if (($d['confirm'] ?? '') !== 'CANCELLA') vg_errore('Scrivi CANCELLA per confermare.');
             vg_cancella_persona($u, true);
+            vg_json(['ok' => true]);
+
+        case 'seguito':
+            vg_salva_seguito($u, $d['key'] ?? null, $d['data'] ?? null, $d['old'] ?? []);
             vg_json(['ok' => true]);
         default:
             vg_errore('Azione sconosciuta.', 404);

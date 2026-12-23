@@ -23,10 +23,59 @@ function vg_cerca_annuncio(mixed $nodo, int $livello = 0): ?array
     return null;
 }
 
-const VG_CHIUSO = '/posizione (?:è )?(?:stata )?chiusa|annuncio (?:è )?(?:scaduto|chiuso|non è più (?:disponibile|attivo|online))|offerta (?:è )?scaduta|selezione (?:è )?(?:chiusa|conclusa|terminata)|no longer accepting applications|(?:position|vacancy|job|role) (?:has been|is) (?:filled|closed)|this job is no longer (?:available|open)/iu';
+// Gli stessi segnali di src/domain/closed.ts: una prova controlla che i due elenchi coincidano.
+const VG_CHIUSO = [
+    'posizione (?:è )?(?:stata )?chiusa',
+    'posizione (?:è|è stata|è già stata) coperta',
+    'posizione non (?:è )?più (?:aperta|disponibile|attiva)',
+    '(?:annuncio|offerta(?: di lavoro)?) (?:è )?(?:stat[oa] )?(?:scadut[oa]|chius[oa]|non (?:è )?più (?:disponibile|attiv[oa]|online|valid[oa]))',
+    '(?:selezione|ricerca) (?:è )?(?:stata )?(?:chiusa|conclusa|terminata)',
+    'candidature (?:sono )?(?:state )?chiuse',
+    'non (?:si )?accett(?:iamo|ano) più (?:nuove )?candidature',
+    'no longer accepting (?:new )?applications',
+    'applications (?:are |have )?(?:now )?closed',
+    '(?:position|vacancy|job|role) (?:has (?:now |already )?been|is (?:now |already )?) ?(?:filled|closed)',
+    '(?:position|job|role|vacancy|posting|opportunity) is no longer (?:available|open|active)',
+    '(?:we are|we.re) no longer hiring',
+    '(?:job|posting|vacancy) (?:has )?expired',
+    '\bjob closed\b',
+];
+// «fino a copertura», «se la posizione è chiusa»: nella stessa frase, prima, non è un annuncio chiuso.
+const VG_CONDIZIONE = '/(?:\b(?:quando|se|finché|fino a (?:quando|che)|una volta che|dopo che|appena|non appena|if|once|when|until|till|before|after|unless)\b)[^.!?,;\n]{0,50}$/iu';
 
-// «until the position is filled» dice che si assume ancora: va tolto prima di cercare i segnali di chiusura (come in extract.ts).
-const VG_FINCHE_COPERTA = '/\b(?:until|till|once|when|before|after)\s+(?:(?:the|this|our|a)\s+)?(?:position|vacancy|job|role)\s+(?:has been|is)\s+(?:filled|closed)/iu';
+/** «La selezione è chiusa al 15 gennaio» è una scadenza, non una chiusura: quella la legge l'app. */
+function vg_dice_chiuso(string $testo): bool
+{
+    foreach (VG_CHIUSO as $modello) {
+        if (!preg_match_all("/$modello(?!\s+(?:al\s+\d|entro\b|fino\b|as soon as\b|non appena\b|quando\b|when\b|once\b|da\s+(?:ccnl|contratto|assicurazione)))/iu", $testo, $m, PREG_OFFSET_CAPTURE)) continue;
+        foreach ($m[0] as [, $da]) {
+            $prima = substr($testo, max(0, $da - 90), min(90, $da));
+            if (!preg_match(VG_CONDIZIONE, mb_scrub($prima, 'UTF-8'))) return true;
+        }
+    }
+    return false;
+}
+
+/** Il testo che si legge davvero nella pagina: senza parti nascoste, menu, colonne laterali e piè di pagina. */
+function vg_testo_principale(string $html): string
+{
+    if (!class_exists('DOMDocument') || trim($html) === '') return vg_testo($html);
+    $prima = libxml_use_internal_errors(true);
+    $doc = new DOMDocument();
+    // il testo è già in UTF-8: una dichiarazione diversa nella pagina lo farebbe decodificare due volte
+    $html = preg_replace('/<meta[^>]*charset[^>]*>/i', '', $html) ?? $html;
+    $letto = $doc->loadHTML('<?xml encoding="UTF-8">' . $html, LIBXML_NONET | LIBXML_PARSEHUGE);
+    libxml_clear_errors();
+    libxml_use_internal_errors($prima);
+    if (!$letto) return vg_testo($html);
+    $x = new DOMXPath($doc);
+    // un menu che contiene il titolo è un tag lasciato aperto: non si butta la pagina intera
+    $via = '//script|//style|//noscript|//template|//nav[not(.//h1)]|//aside[not(.//h1)]|//footer[not(.//h1)]|//*[@hidden]|//*[@aria-hidden="true"]'
+        . '|//*[contains(translate(@style, " ", ""), "display:none") or contains(translate(@style, " ", ""), "visibility:hidden")]';
+    foreach (iterator_to_array($x->query($via)) as $nodo) $nodo->parentNode?->removeChild($nodo);
+    $corpo = $x->query('//body')->item(0);
+    return ($corpo ? vg_testo((string) $doc->saveHTML($corpo)) : '') ?: vg_testo($html);
+}
 
 /** [annuncio, stato di verifica, nota]. L'annuncio è null se la pagina non si legge. */
 function vg_leggi_pagina(string $url): array
@@ -68,7 +117,7 @@ function vg_leggi_pagina(string $url): array
     }
     require_once __DIR__ . '/fonti.php';
     $voce = vg_listing($voce);
-    if (preg_match(VG_CHIUSO, preg_replace(VG_FINCHE_COPERTA, ' ', $pagina) ?? $pagina)) return [$voce, 'verified_closed', 'La pagina dice che la selezione è chiusa'];
+    if (vg_dice_chiuso(vg_testo_principale($html))) return [$voce, 'verified_closed', 'La pagina dice che la selezione è chiusa'];
     if ($posto) return [$voce, 'verified_open', 'Pagina con annuncio strutturato, letta ora'];
     return [$voce, 'unverifiable', 'La pagina non dichiara un annuncio riconoscibile: conferma tu che è aperto'];
 }

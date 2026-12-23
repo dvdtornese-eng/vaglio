@@ -129,6 +129,13 @@ describe('la sede del lavoro', () => {
     expect(pickDestination([place('Via Vento 4', { precision: 'indirizzo' }), place('Borgo Finto', { precision: 'zona' })], address)).toBeNull();
     expect(pickDestination([place('Via Maria Inventata', { precision: 'indirizzo' })], address)).toMatchObject({ precision: 'indirizzo' });
   });
+  it('la via si riconosce anche con la città davanti, e conta per intero', () => {
+    const pick = (wanted: string, name: string) => pickDestination([place(name, { precision: 'indirizzo' })], { address: wanted })?.precision ?? null;
+    expect(pick('Borgo Finto, Via Inventata 10', 'Via Inventata')).toBe('indirizzo');
+    expect(pick('Borgo Finto, Via Inventata 10', 'Borgo Finto Centrale')).toBeNull();
+    expect(pick('Via Inventata 10, Borgo Finto, Italia', 'Borgo Finto Centrale')).toBeNull();
+    expect(pick('Via Primo Inventato 5, Borgo Finto', 'Via Primo Immaginato')).toBeNull();
+  });
   it('un CAP o i giorni in sede non sono un indirizzo', () => {
     expect([looksLikeAddress('Via Inventata, 4 - Borgo Finto'), looksLikeAddress('20999 Borgo Finto'), looksLikeAddress('Borgo Finto, ibrido 2 giorni')]).toEqual([true, false, false]);
   });

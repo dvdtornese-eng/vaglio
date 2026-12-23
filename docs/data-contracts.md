@@ -16,6 +16,7 @@ Risposte JSON `{"ok":true,…}` oppure `{"ok":false,"errore":"…"}`. Le scrittu
 |---|---|---|
 | GET | `stato` | tutto ciò che serve all'app, compreso `csrf` |
 | GET | `report` | `id` |
+| GET | `storico` | — → `reports` (`HistoryEntry[]` di `src/domain/history.ts`): i propri, dal più recente, al massimo 180 |
 | GET | `esporta` | scarica tutti i dati |
 | POST | `configura`, `entra` | `password` (solo autonoma) |
 | POST | `esci` | — |
@@ -35,6 +36,7 @@ Risposte JSON `{"ok":true,…}` oppure `{"ok":false,"errore":"…"}`. Le scrittu
 | POST | `luoghi` | `q` (almeno 3 caratteri) → `places` (`label`, `name`, `lat`, `lon`, `precision`; `zona` = solo città o quartiere) |
 | POST | `percorso` | `fromLat`, `fromLon`, `toLat`, `toLon`, `time`, `arriveBy`, `modes`, `walkSpeed`, `maxWalkLegMinutes`, `minTransferMinutes` → `itineraries` |
 | POST | `gestori` | `lat`, `lon`, `time` → `operators` (chi passa entro 800 m da quell'ora; serve a capire se mancano orari) |
+| POST | `seguito` | `key` (`annuncio:N`, `nome:datore\|ruolo`, `evento:N`), `data` (oggetto o `null` per cancellare), `old?` (chiavi da riassorbire) |
 | POST | `report-salva` | `report`, `ids` |
 | POST | `cancella-tutto` | `confirm: "CANCELLA"` (la password resta) |
 
@@ -44,13 +46,15 @@ ricontrollati per giro; con SmartRecruiters 40 dettagli per fonte a passo.
 ## Tabelle (SQLite)
 
 `vg_chiavi` (aspetto, password, contatori, cache, chiavi di Adzuna e Jooble), `vg_criteri` (una riga per versione), `vg_fonti`, `vg_annunci`
-(annuncio, versione precedente, verifica, correzioni, percorsi, visto, segnalato), `vg_candidature`, `vg_report`
+(annuncio, versione precedente, verifica, correzioni, percorsi, visto, segnalato), `vg_candidature`, `vg_seguiti` (seguito di ogni candidatura, un documento JSON per chiave, al massimo 40 kB e 1.000 righe),
+`vg_report`
 (data locale e versione), `vg_giri`. Date in UTC ISO 8601. Lo schema si crea con `CREATE TABLE IF NOT EXISTS`:
 **non esistono ancora migrazioni**.
 
 ## Forme principali
 
-- `Listing`: `provider` (`greenhouse`, `lever`, `lever-eu`, `ashby`, `smartrecruiters`, `adzuna`,
+- `Listing`: `provider` (`greenhouse`, `lever`, `lever-eu`, `ashby`, `smartrecruiters`, `workable`,
+  `personio`, `teamtailor`, `pinpoint`, `adzuna`,
   `jooble`, `page`, `manual`),
   `sourceJobId`, `url`, `title`, `employer`, `publisher`, `location`, `description`, `publishedAt`, `updatedAt`,
   `salary {min,max,currency,period}`, `workplace`, `employmentType`, `validThrough`.
@@ -80,10 +84,15 @@ sostituiti dai default nell'app. L'aspetto (`prefsSchema`) non cambia i giudizi.
 ## Report (`schemaVersion` 1)
 
 `localDate`, `generatedAt`, `timezone`, `settingsVersion`, `coverage` (`complete`, `partial`, `failed`), `target`,
-`counts {confirmed, missing, clarify, updates}`, `confirmed[]`, `clarify[]`, `updates[]`, `limits[]`.
+`counts {confirmed, missing, clarify, updates}`, `confirmed[]`, `clarify[]`, `updates[]`, `limits[]`, `stats?` (`total`, `groups`, `stops[]` di tutti gli annunci
+archiviati; manca nei report vecchi). In `storico`, ciò che manca vale 0 o vuoto, la copertura ignota vale
+`partial` e `stats` è `null`.
 
 CSV, colonne: `gruppo, datore, ruolo, link, pubblicato, verificato, sede, contratto, ral, modalita, tragitto,
-punteggio, mancanti, da_chiarire, schema`.
+punteggio, mancanti, da_chiarire, segnalato_prima, cambiamenti, criteri, schema`.
+
+Ogni versione di un report dello stesso giorno è completa: ripete le proposte di oggi ancora valide e aggiunge le
+nuove. Due copie della stessa opportunità (`possibleDuplicateOf`) non diventano due proposte.
 
 ## Esportazione completa
 
@@ -95,3 +104,11 @@ fonti**, non annunci né report: per ripristinare tutto serve la copia del datab
 
 `POST` con `X-Vaglio-Chiave` → `{"ok":true,"continua":true|false}`; chiave errata → 403. La chiave ha almeno 30
 caratteri; il server ne conosce l'impronta SHA-256 (`lib/chiave.php`, oppure `VAGLIO_OROLOGIO_IMPRONTA`).
+
+## Seguito delle candidature
+
+`followUps` nello stato è un oggetto chiave → documento (`followUpSchema` in `src/domain/applications.ts`): prossimo passo,
+rinvio, contatto, documenti usati, fatti della storia (CV, lettera, messaggio, risposta, telefonata, colloquio) e domande
+fatte al recruiter con le risposte. Raggruppamento, prossimi passi e testi pronti sono calcolati nel browser.
+Togliendo un annuncio, candidature e seguito passano a un numero negativo, per non finire sull'annuncio che ne riusa il numero.
+L'esportazione completa include `followUps`; l'importazione non li ripristina (serve la copia del database).

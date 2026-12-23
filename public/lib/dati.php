@@ -14,6 +14,7 @@ function vg_schema(PDO $pdo): void
         visto TEXT NOT NULL, aggiornato TEXT NOT NULL, segnalato TEXT, UNIQUE (utente_id, chiave));
       CREATE TABLE IF NOT EXISTS vg_candidature (id INTEGER PRIMARY KEY, utente_id INTEGER NOT NULL, annuncio_id INTEGER, datore TEXT NOT NULL, titolo TEXT NOT NULL,
         stato TEXT NOT NULL, data TEXT, nota TEXT NOT NULL, creato TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS vg_seguiti (utente_id INTEGER NOT NULL, chiave TEXT NOT NULL, json TEXT NOT NULL, aggiornato TEXT NOT NULL, PRIMARY KEY (utente_id, chiave));
       CREATE TABLE IF NOT EXISTS vg_report (id INTEGER PRIMARY KEY, utente_id INTEGER NOT NULL, data_locale TEXT NOT NULL, versione INTEGER NOT NULL, creato TEXT NOT NULL,
         json TEXT NOT NULL, UNIQUE (utente_id, data_locale, versione));
       CREATE TABLE IF NOT EXISTS vg_giri (id INTEGER PRIMARY KEY, utente_id INTEGER NOT NULL, chiave TEXT NOT NULL, origine TEXT NOT NULL, stato TEXT NOT NULL,
@@ -24,7 +25,7 @@ function vg_schema(PDO $pdo): void
 /** Cancella tutto ciò che è di una persona. Con $tieniPassword resta l'accesso in modalità autonoma. */
 function vg_cancella_persona(int $u, bool $tieniPassword = false): void
 {
-    foreach (['vg_annunci', 'vg_candidature', 'vg_criteri', 'vg_fonti', 'vg_giri', 'vg_report'] as $t) vg_q("DELETE FROM $t WHERE utente_id = ?", [$u]);
+    foreach (['vg_annunci', 'vg_candidature', 'vg_seguiti', 'vg_criteri', 'vg_fonti', 'vg_giri', 'vg_report'] as $t) vg_q("DELETE FROM $t WHERE utente_id = ?", [$u]);
     vg_q('DELETE FROM vg_chiavi WHERE utente_id = ?' . ($tieniPassword ? " AND chiave <> 'password'" : ''), [$u]);
 }
 
@@ -98,6 +99,8 @@ function vg_stato(int $u): array
         'id' => (string) $r['id'], 'opportunityId' => $r['annuncio_id'] === null ? null : (string) $r['annuncio_id'], 'employer' => $r['datore'], 'title' => $r['titolo'],
         'status' => $r['stato'], 'date' => $r['data'], 'note' => $r['nota'], 'createdAt' => $r['creato'],
     ], vg_tutti('SELECT * FROM vg_candidature WHERE utente_id = ? ORDER BY id', [$u]));
+    $seguiti = [];
+    foreach (vg_tutti('SELECT chiave, json FROM vg_seguiti WHERE utente_id = ?', [$u]) as $r) $seguiti[$r['chiave']] = vg_dec($r['json']);
     $fonti = array_map(static fn(array $r): array => [
         'id' => (string) $r['id'], 'kind' => $r['tipo'], 'token' => $r['codice'], 'name' => $r['nome'], 'recruiter' => (bool) $r['recruiter'], 'enabled' => (bool) $r['attiva'],
         'checkedAt' => $r['ultimo_controllo'], 'result' => $r['ultimo_esito'], 'message' => $r['messaggio'],
@@ -111,6 +114,7 @@ function vg_stato(int $u): array
         'prefs' => vg_dec(vg_chiave($u, 'aspetto')) ?? new stdClass(),
         'items' => $voci,
         'applications' => $candidature,
+        'followUps' => (object) $seguiti,
         'sources' => $fonti,
         // solo se le chiavi ci sono: i valori non lasciano mai il server
         'services' => ['adzuna' => vg_chiave($u, 'adzuna') !== null, 'jooble' => vg_chiave($u, 'jooble') !== null],
@@ -118,6 +122,39 @@ function vg_stato(int $u): array
         'run' => $giro === null ? null : ['id' => (string) $giro['id'], 'status' => $giro['stato'], 'trigger' => $giro['origine'], 'startedAt' => $giro['iniziato'],
             'finishedAt' => $giro['finito'], 'results' => vg_dec($giro['esiti']) ?? [], 'pending' => count(vg_dec($giro['coda']) ?? [])],
     ];
+}
+
+/** Il seguito di una candidatura (prossimo passo, appunti, domande): un documento per chiave, riscritto per intero. */
+function vg_salva_seguito(int $u, mixed $chiave, mixed $dati, mixed $vecchie): void
+{
+    $valida = static fn(mixed $k): bool => is_string($k) && preg_match('/^(annuncio|nome|evento):/', $k) === 1 && mb_strlen($k) <= 600;
+    if (!$valida($chiave)) vg_errore('Candidatura non riconosciuta.');
+    if ($dati !== null && (!is_array($dati) || ($dati !== [] && array_is_list($dati)))) vg_errore('Dati non validi.');
+    $json = $dati === null ? null : vg_enc((object) $dati);
+    if ($json !== null && strlen($json) > 40_000) vg_errore('Troppi appunti su questa candidatura: eliminane qualcuno.', 413);
+    $db = vg_db();
+    $db->exec('BEGIN IMMEDIATE');
+    // le chiavi di prima (il datore ha cambiato nome, l'annuncio si è collegato dopo) vengono riassorbite
+    foreach (array_slice(is_array($vecchie) ? $vecchie : [], 0, 20) as $k) if ($valida($k) && $k !== $chiave) vg_q('DELETE FROM vg_seguiti WHERE utente_id = ? AND chiave = ?', [$u, $k]);
+    if ($json === null) vg_q('DELETE FROM vg_seguiti WHERE utente_id = ? AND chiave = ?', [$u, $chiave]);
+    else {
+        if (!vg_uno('SELECT 1 FROM vg_seguiti WHERE utente_id = ? AND chiave = ?', [$u, $chiave])
+            && (int) vg_uno('SELECT COUNT(*) AS n FROM vg_seguiti WHERE utente_id = ?', [$u])['n'] >= 1000) { $db->exec('ROLLBACK'); vg_errore('Hai già 1000 schede di candidatura.', 409); }
+        vg_q('INSERT INTO vg_seguiti (utente_id, chiave, json, aggiornato) VALUES (?, ?, ?, ?) ON CONFLICT (utente_id, chiave) DO UPDATE SET json = excluded.json, aggiornato = excluded.aggiornato', [$u, $chiave, $json, vg_ora()]);
+    }
+    $db->exec('COMMIT');
+}
+
+/**
+ * Stacca candidature e seguito da un annuncio tolto. SQLite può riusare il suo numero per l'annuncio successivo,
+ * che altrimenti risulterebbe già candidato: restano uniti fra loro sotto un numero negativo mai usato.
+ */
+function vg_stacca_candidature(int $u, int $id): void
+{
+    if ($id <= 0) return;
+    $tolto = -(time() * 100_000 + $id % 100_000);
+    vg_q('UPDATE vg_candidature SET annuncio_id = ? WHERE annuncio_id = ? AND utente_id = ?', [$tolto, $id, $u]);
+    vg_q('UPDATE vg_seguiti SET chiave = ? WHERE chiave = ? AND utente_id = ?', ["annuncio:$tolto", "annuncio:$id", $u]);
 }
 
 /** I tragitti calcolati per un annuncio: li scrivono il browser e il calcolo pianificato. */
@@ -140,3 +177,54 @@ function vg_salva_report(int $u, mixed $report, array $ids): int
     return $v;
 }
 
+/** Valori sicuri per ciò che arriva dal JSON di un report: l'ha scritto il browser, può mancare o essere strano. */
+function vg_storico_intero(mixed $v): int { return (is_int($v) || is_float($v)) && $v >= 0 && $v <= 1_000_000_000 ? (int) $v : 0; }
+function vg_storico_testo(mixed $v): string { return is_string($v) || is_int($v) ? mb_substr((string) $v, 0, 2000) : ''; }
+function vg_storico_oggetto(mixed $v): array { return is_array($v) ? $v : []; }
+
+/** I numeri di tutti gli annunci al momento del report: null se non furono registrati. */
+function vg_storico_numeri(mixed $s): ?array
+{
+    $s = vg_storico_oggetto($s);
+    if (!is_int($s['total'] ?? null) || !is_array($s['groups'] ?? null)) return null;
+    $gruppi = [];
+    foreach (['confirmed', 'clarify', 'excluded', 'unverifiable'] as $g) $gruppi[$g] = vg_storico_intero($s['groups'][$g] ?? 0);
+    $fermi = [];
+    foreach (array_slice(vg_storico_oggetto($s['stops'] ?? []), 0, 50) as $f) {
+        if (!is_array($f) || vg_storico_testo($f['id'] ?? '') === '') continue;
+        $fermi[] = ['id' => vg_storico_testo($f['id']), 'label' => vg_storico_testo($f['label'] ?? ''), 'stops' => vg_storico_intero($f['stops'] ?? 0),
+            'only' => vg_storico_intero($f['only'] ?? 0), 'asks' => vg_storico_intero($f['asks'] ?? 0)];
+    }
+    return ['total' => vg_storico_intero($s['total']), 'groups' => $gruppi, 'stops' => $fermi];
+}
+
+/** Gli ultimi report in forma breve, dal più recente: ciò che serve per andamento e proposte già fatte. */
+function vg_storico(int $u): array
+{
+    $storico = [];
+    // una riga alla volta: 180 report interi insieme occuperebbero troppa memoria
+    foreach (vg_q('SELECT id, data_locale, versione, creato, json FROM vg_report WHERE utente_id = ? ORDER BY id DESC LIMIT 180', [$u]) as $r) {
+        $rep = vg_storico_oggetto(json_decode($r['json'], true));
+        $conti = vg_storico_oggetto($rep['counts'] ?? null);
+        $schede = [];
+        foreach (['confirmed', 'clarify', 'updates'] as $gruppo) {
+            foreach (array_slice(vg_storico_oggetto($rep[$gruppo] ?? null), 0, 500) as $c) {
+                if (!is_array($c) || vg_storico_testo($c['id'] ?? '') === '') continue;
+                $schede[] = ['id' => vg_storico_testo($c['id']), 'group' => $gruppo, 'employer' => vg_storico_testo($c['employer'] ?? ''), 'title' => vg_storico_testo($c['title'] ?? ''),
+                    'url' => vg_storico_testo($c['url'] ?? ''), 'score' => vg_storico_intero($c['score'] ?? 0)];
+            }
+        }
+        $copertura = $rep['coverage'] ?? null;
+        $storico[] = [
+            'id' => (string) $r['id'], 'localDate' => $r['data_locale'], 'version' => (int) $r['versione'], 'createdAt' => $r['creato'],
+            // se non è scritta non si può dire che la ricerca fosse completa
+            'coverage' => in_array($copertura, ['complete', 'partial', 'failed'], true) ? $copertura : 'partial',
+            'target' => vg_storico_intero($rep['target'] ?? 0),
+            'counts' => ['confirmed' => vg_storico_intero($conti['confirmed'] ?? 0), 'missing' => vg_storico_intero($conti['missing'] ?? 0),
+                'clarify' => vg_storico_intero($conti['clarify'] ?? 0), 'updates' => vg_storico_intero($conti['updates'] ?? 0)],
+            'stats' => vg_storico_numeri($rep['stats'] ?? null),
+            'cards' => $schede,
+        ];
+    }
+    return $storico;
+}

@@ -131,6 +131,11 @@ export const settingsSchema = z.object({
     freshness: z.number().min(0).max(100).default(10),
   }).prefault({}),
   verification: z.object({ ttlHours: z.number().int().min(1).max(720).default(24) }).prefault({}),
+  /** Quando Vaglio suggerisce un sollecito e quando di considerare chiusa una candidatura senza risposta. */
+  applications: z.object({
+    followUpDays: z.number().int().min(1).max(120).default(10),
+    closeAfterDays: z.number().int().min(1).max(365).default(45),
+  }).prefault({}),
   schedule: z.object({
     enabled: z.boolean().default(false),
     time: hhmm.default('08:00'),

@@ -12,6 +12,9 @@
 - 2026-12-23 — Dalla prova dentro il sito: barra laterale fissa su schermo largo; "Don't see what you're looking
   for?" riconosciuta come candidatura spontanea; ricerca reale da una bacheca pubblica provata in locale.
 - 2026-12-23 — Report pronto anche a browser chiuso (opzionale, spento di partenza); orologio limitato al mattino.
+- 2026-12-23 — Report: analisi nel tempo (cosa ferma gli annunci, cosa cambia allentando un criterio), archivio, proposte già
+  fatte, stampa. Ogni versione dello stesso giorno è completa; le copie da fonti diverse non si ripetono; la versione dei
+  criteri è in Markdown e CSV.
 - 2026-12-23 — Ricerca con Adzuna e Jooble (chiavi personali, risultati come piste da verificare, etichetta della
   fonte). Le piste di un datore escluso o con dati dichiarati fuori criterio risultano escluse.
 - 2026-12-23 — Pubblicazione: il caricamento FTPS verifica anche il certificato di Aruba intestato all'hosting e ne fissa la
@@ -20,6 +23,18 @@
   data di prova, sede presa a caso cercando il nome del datore, cammino fermato a 15 minuti, «treno» che comprendeva la
   metropolitana, 390 px con la tabella schiacciata). Nuove regolazioni: orari per giorno, flessibilità, non prima di /
   a casa entro, passo, minuti aggiunti, preferenza del percorso, lunga percorrenza, sede da confermare.
+- 2026-12-23 — Fonti e verifica: bacheche Workable, Personio, Teamtailor e Pinpoint; chi è ancora in elenco resta
+  verificato e un elenco parziale non toglie nulla; SmartRecruiters legge gli altri annunci ai giri successivi; chiusure
+  e scadenze scritte nel testo, parti nascoste della pagina escluse; contratto, laurea e candidature spontanee corretti;
+  doppioni tra fonti riconosciuti senza sovrascrivere annunci diversi.
+- 2026-12-23 — Pagina Oggi componibile: fino a 12 viste salvate, 13 tipi di riquadro con impostazioni proprie,
+  trascinamento con anteprima, misure dall'angolo, galleria, annulla e ripeti, disposizione esportabile. Nastro su una
+  riga con menu, barra rapida e schede contestuali (stile classico a scelta). Più opzioni di aspetto. La disposizione
+  salvata dalla versione precedente viene portata nella prima vista.
+- 2026-12-23 — Candidature: scheda con fasi, prossimo passo (proprio o suggerito), storia, contatto e documenti, agenda
+  «Da fare», vista a elenco e ricerca; domande al recruiter per i dati mancanti, con la risposta che corregge l'annuncio e
+  lo fa rigiudicare; testi pronti da copiare. Corretto: un annuncio tolto lasciava la candidatura al numero poi riusato;
+  due datori anonimi con lo stesso titolo si fondevano in bacheca.
 - 2026-12-23 — Revisione indipendente: sul sito ospite un id riusato non eredita i dati di un account eliminato;
   retribuzioni non più confuse con budget e bonus; giorni in ufficio contraddittori o full remote negato non più
   confermati; datore anonimo sugli aggregatori; candidatura senza ruolo da riconciliare

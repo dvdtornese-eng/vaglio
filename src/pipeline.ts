@@ -126,12 +126,12 @@ export async function computeCommutes(post: Post, cfg: Settings, s: PipelineStat
   }
 }
 
-export async function saveDailyReport(post: Post, cfg: Settings, s: PipelineState): Promise<void> {
+export async function saveDailyReport(post: Post, cfg: Settings, s: PipelineState, earlier: Report | null = null): Promise<void> {
   const run = s.run;
   const coverage: Coverage = !run || run.status === 'failed' ? 'failed' : run.status === 'completed' ? 'complete' : 'partial';
   const limits = (run?.results ?? []).filter((r) => !r.ok).map((r) => `${r.name}: ${r.message}`);
   limits.push(`Fonti controllate: ${s.sources.filter((f) => f.enabled).length}. La copertura riguarda solo queste, non tutto il mercato.`);
   const all = evaluate(s.items, cfg, s.settingsVersion, s.applications);
-  const report: Report = buildReport({ opportunities: all, settings: cfg, settingsVersion: s.settingsVersion, coverage, limits });
+  const report: Report = buildReport({ opportunities: all, settings: cfg, settingsVersion: s.settingsVersion, coverage, limits, earlier });
   await post('report-salva', { report, ids: [...report.confirmed, ...report.clarify, ...report.updates].map((c) => c.id) });
 }

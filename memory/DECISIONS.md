@@ -23,3 +23,14 @@ Indeed (esclusa).
   in ferie o festività il risultato è solo indicativo. Scartato: usare comunque i soli mezzi rimasti (falsi «non va»).
 - Sede cercata col nome del datore: serve un posto con quel nome e, di norma, la conferma di chi usa l'app.
 - Treni a lunga percorrenza spenti di partenza: di norma richiedono un biglietto a parte.
+## 2026-12-23: solo bacheche con accesso pubblico documentato
+
+Aggiunte Workable, Personio, Teamtailor (RSS) e Pinpoint, ognuna con la documentazione del fornitore. Lasciate fuori:
+Recruitee (dal 10 febbraio 2027 vuole una chiave che ha solo il datore), Rippling (chiede un piano a pagamento del datore
+e non documenta il titolo), BambooHR, Breezy, JOIN, Homerun, Jobylon, Comeet, Zoho, Factorial (chiave del datore),
+Workday e InRecruiting (nessun accesso documentato: restano l'aggiunta con link). InPA è riusabile (CC-BY) ma va letto
+dalla pagina: da valutare a parte.
+## 2026-12-23: seguito delle candidature in una tabella a parte
+
+`vg_seguiti` tiene un documento per candidatura: non ci sono migrazioni, quindi niente colonne nuove in `vg_candidature`.
+I messaggi si preparano e si copiano: Vaglio non spedisce e non apre programmi di posta.
