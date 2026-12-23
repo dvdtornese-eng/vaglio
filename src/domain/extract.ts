@@ -148,7 +148,7 @@ const UNTIL_FILLED = /\b(?:until|till|once|when|before|after)\s+(?:(?:the|this|o
 
 // Nella descrizione solo una dichiarazione esplicita: "join our talent community" è spesso il piè di pagina di un annuncio vero.
 function extractSpontaneous(listing: Listing): Fact<true> {
-  const inTitle = flag(listing.title, [/candidatur[ae] spontane[ae]|spontaneous application|open application|talent (?:community|pool|network)|general application/i]);
+  const inTitle = flag(listing.title, [/candidatur[ae] spontane[ae]|spontaneous application|open application|talent (?:community|pool|network)|general application|(?:don'?t|do not|didn'?t) (?:see|find) (?:what|the (?:right )?(?:role|job|position))|non trovi (?:la posizione|quello)/i]);
   return inTitle.value ? inTitle : flag(listing.description, [/questa (?:è|e) una candidatura spontanea/i]);
 }
 

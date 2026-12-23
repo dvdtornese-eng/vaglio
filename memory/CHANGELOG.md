@@ -9,3 +9,5 @@
 - 2026-12-23 — Revisione di sicurezza: nomi di sito ambigui rifiutati (l'IP fissato si poteva aggirare), tentativi di
   password contati in modo atomico, orologio che non si ferma per i criteri di una persona, campi degli annunci solo
   testuali, certificato FTPS controllato (`FTP_CERTIFICATO=ignora` per spegnerlo), azione FTP fissata al commit.
+- 2026-12-23 — Dalla prova dentro il sito: barra laterale fissa su schermo largo; "Don't see what you're looking
+  for?" riconosciuta come candidatura spontanea; ricerca reale da una bacheca pubblica provata in locale.

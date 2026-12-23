@@ -95,3 +95,11 @@ test('Ctrl+K apre la ricerca comandi', async ({ page }, info) => {
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('combobox', { name: 'Scrivi un comando, una pagina o un annuncio' })).toBeVisible();
 });
+
+test('la barra laterale resta visibile quando si scorre', async ({ page }, info) => {
+  test.skip(info.project.name !== 'computer', 'solo su schermo largo');
+  await page.goto('/?demo');
+  await page.locator('.nav a').first().waitFor();
+  await page.evaluate(() => window.scrollTo(0, 700));
+  await expect(page.locator('.nav a').first()).toBeInViewport();
+});

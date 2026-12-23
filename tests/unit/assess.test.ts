@@ -67,6 +67,11 @@ describe('candidature spontanee', () => {
     expect(gate(o, 'vacancy')).toBeUndefined();
     expect(o.assessment.group).toBe('confirmed');
   });
+
+  it('un titolo "Don\'t see what you\'re looking for?" è una candidatura spontanea', () => {
+    const o = one(item({ listing: { title: "Don't see what you're looking for?" } }));
+    expect(o.assessment.group).not.toBe('confirmed');
+  });
 });
 
 describe('giorni in ufficio (richiesti esattamente 3)', () => {
