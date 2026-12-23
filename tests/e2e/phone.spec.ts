@@ -57,7 +57,8 @@ test('tornando dalla scheda l’elenco è dove l’avevi lasciato', async ({ pag
   expect(before).toBeGreaterThan(100);
   await page.locator('.lrow .lrow-title a').nth(4).click();
   await expect(page).toHaveURL(/#\/annuncio\//);
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  // l'indirizzo cambia prima che la pagina si ridisegni: si aspetta
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await page.locator('.back a, a.back').first().click();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before - 40);
 });
