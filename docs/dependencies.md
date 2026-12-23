@@ -35,7 +35,7 @@ Node ≥ 22.18; PHP ≥ 8.1 con `curl`, `mbstring`, `pdo_sqlite` (`intl` consigl
 
 ## Azioni GitHub
 
-`actions/checkout@v5`, `actions/setup-node@v5`, `shivammathur/setup-php@v2`, `SamKirkland/FTP-Deploy-Action@v4.3.5`
+`actions/checkout@v5`, `actions/setup-node@v5`, `shivammathur/setup-php@v2`; il caricamento FTPS è `.github/carica-ftp.sh` (curl e openssl del runner)
 (fissate per etichetta, non per commit).
 
 ## Servizi esterni

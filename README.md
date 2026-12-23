@@ -86,7 +86,7 @@ Nel repository GitHub, in *Settings → Secrets and variables → Actions*:
 | Variabile | `VAGLIO_PUBBLICA` | deve valere `si`, altrimenti non si carica niente |
 | Variabile | `VAGLIO_OROLOGIO_URL` | indirizzo `https://` della porta dell'orologio |
 | Variabile | `FTP_CARTELLA` | cartella del sito; se manca vale `/www.tornil.it/` |
-| Variabile | `FTP_CERTIFICATO` | di norma assente: il certificato FTPS si controlla. `ignora` spegne il controllo (password esposta a chi intercetta): prima prova come `FTP_SERVER` il nome scritto nel certificato |
+| Variabile | `FTP_CERTIFICATO` | di norma assente. Il certificato FTPS si controlla sempre; se è intestato ad Aruba e non al tuo dominio si accetta solo la sua chiave. `ignora` spegne il controllo (password esposta a chi intercetta): ultima risorsa |
 
 Un push su `main` esegue le verifiche e poi pubblica (`.github/workflows/pubblica.yml`). Sul server arriva solo
 l'impronta SHA-256 della chiave, in `lib/chiave.php`.

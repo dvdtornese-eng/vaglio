@@ -14,3 +14,5 @@
 - 2026-12-23 — Report pronto anche a browser chiuso (opzionale, spento di partenza); orologio limitato al mattino.
 - 2026-12-23 — Ricerca con Adzuna e Jooble (chiavi personali, risultati come piste da verificare, etichetta della
   fonte). Le piste di un datore escluso o con dati dichiarati fuori criterio risultano escluse.
+- 2026-12-23 — Pubblicazione: il caricamento FTPS verifica anche il certificato di Aruba intestato all'hosting e ne fissa la
+  chiave; tolta l'azione di terzi. L'interruttore accetta «SI» maiuscolo.
