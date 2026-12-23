@@ -16,6 +16,10 @@
   fonte). Le piste di un datore escluso o con dati dichiarati fuori criterio risultano escluse.
 - 2026-12-23 — Pubblicazione: il caricamento FTPS verifica anche il certificato di Aruba intestato all'hosting e ne fissa la
   chiave; tolta l'azione di terzi. L'interruttore accetta «SI» maiuscolo.
+- 2026-12-23 — Fonti e verifica: bacheche Workable, Personio, Teamtailor e Pinpoint; chi è ancora in elenco resta
+  verificato e un elenco parziale non toglie nulla; SmartRecruiters legge gli altri annunci ai giri successivi; chiusure
+  e scadenze scritte nel testo, parti nascoste della pagina escluse; contratto, laurea e candidature spontanee corretti;
+  doppioni tra fonti riconosciuti senza sovrascrivere annunci diversi.
 - 2026-12-23 — Pagina Oggi componibile: fino a 12 viste salvate, 13 tipi di riquadro con impostazioni proprie,
   trascinamento con anteprima, misure dall'angolo, galleria, annulla e ripeti, disposizione esportabile. Nastro su una
   riga con menu, barra rapida e schede contestuali (stile classico a scelta). Più opzioni di aspetto. La disposizione
