@@ -16,7 +16,8 @@ proposito (Ctrl+K sul telefono). `typecheck`, `build`, `php -l` e `check:privacy
 | R12 ricerca pianificata | orario, anticipo, giorni, fuso, un giro al giorno | `api.test.ts` | in prova |
 | R14 versioni e conflitti | criteri superati | `api.test.ts` | in prova |
 | R16–R18 accesso e uscite | password, tentativi, CSRF, origine, host, `lib/`, SSRF | `api.test.ts` | superata |
-| R01, R19 criteri e dashboard | modifica, riquadri, tema | — | senza prove |
+| R19 dashboard personalizzabile | viste, riquadri, migrazione, file di disposizione, trascinamento, misure, annulla, nastro, aspetto | `tests/unit/prefs.test.ts`, `widgets.test.ts`, `tests/e2e/dashboard.spec.ts` | superata (Chromium, solo demo) |
+| R01 criteri | modifica | — | senza prove |
 | R10 telefono, tastiera, accessibilità | 360 px, axe, setaccio, prova dei criteri, ricerca comandi | `tests/e2e/demo.spec.ts` | superata (Chromium, solo demo); Safari e lettori di schermo non verificati |
 | Ricerche Adzuna e Jooble | chiavi mai restituite, piste da verificare, stime scartate, richieste inviate | `api.test.ts`, `assess.test.ts` | superata (risposte sintetiche); **non verificate con chiavi vere** |
 | Trasporto pubblico reale | risposta di Transitous | — | **non verificato** |

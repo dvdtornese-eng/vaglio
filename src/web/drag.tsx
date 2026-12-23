@@ -3,11 +3,14 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 
 interface Drag { id: string; label: string; x: number; y: number; over: string | null }
 
-export function usePointerDrag(attr: string, onDrop: (id: string, over: string) => void) {
+/** `onOver` segue il bersaglio mentre trascini (per mostrare subito il risultato); `onEnd` dice se è stato lasciato o annullato. */
+export function usePointerDrag(attr: string, onDrop: (id: string, over: string) => void, live?: { onOver?(id: string, over: string | null): void; onEnd?(id: string, committed: boolean): void }) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const stop = useRef<(() => void) | null>(null);
   const drop = useRef(onDrop);
   drop.current = onDrop;
+  const watch = useRef(live);
+  watch.current = live;
   useEffect(() => () => stop.current?.(), []);
 
   const start = (e: ReactPointerEvent, id: string, label: string) => {
@@ -20,6 +23,7 @@ export function usePointerDrag(attr: string, onDrop: (id: string, over: string) 
     const look = () => {
       over = document.elementFromPoint(at.x, at.y)?.closest(`[${attr}]`)?.getAttribute(attr) ?? null;
       setDrag({ id, label, x: at.x, y: at.y, over });
+      watch.current?.onOver?.(id, over);
     };
     // vicino ai bordi la pagina (o la riga delle colonne) scorre da sola
     const tick = () => {
@@ -47,6 +51,7 @@ export function usePointerDrag(attr: string, onDrop: (id: string, over: string) 
       stop.current = null;
       setDrag(null);
       if (commit && moving && over) drop.current(id, over);
+      if (moving) watch.current?.onEnd?.(id, commit && !!over);
     };
     const up = () => end(true);
     const cancel = () => end(false);

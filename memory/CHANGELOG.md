@@ -16,3 +16,7 @@
   fonte). Le piste di un datore escluso o con dati dichiarati fuori criterio risultano escluse.
 - 2026-12-23 — Pubblicazione: il caricamento FTPS verifica anche il certificato di Aruba intestato all'hosting e ne fissa la
   chiave; tolta l'azione di terzi. L'interruttore accetta «SI» maiuscolo.
+- 2026-12-23 — Pagina Oggi componibile: fino a 12 viste salvate, 13 tipi di riquadro con impostazioni proprie,
+  trascinamento con anteprima, misure dall'angolo, galleria, annulla e ripeti, disposizione esportabile. Nastro su una
+  riga con menu, barra rapida e schede contestuali (stile classico a scelta). Più opzioni di aspetto. La disposizione
+  salvata dalla versione precedente viene portata nella prima vista.
