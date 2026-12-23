@@ -18,3 +18,7 @@
   chiave; tolta l'azione di terzi. L'interruttore accetta «SI» maiuscolo.
 - 2026-12-23 — Telefono: gesti (riga, foglio, trascina per aggiornare), passaggio animato tra le pagine, posto
   ritrovato negli elenchi, icone per la schermata Home, bersagli da 44 px, niente zoom sui campi.
+- 2026-12-23 — Revisione indipendente: sul sito ospite un id riusato non eredita i dati di un account eliminato;
+  retribuzioni non più confuse con budget e bonus; giorni in ufficio contraddittori o full remote negato non più
+  confermati; datore anonimo sugli aggregatori; candidatura senza ruolo da riconciliare
+  (`tests/unit/review.test.ts`).

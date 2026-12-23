@@ -9,7 +9,8 @@ export interface AssessContext { settings: Settings; settingsVersion: number; ap
 /** null = datore non identificato: il recruiter che pubblica per un cliente anonimo non lo è. */
 export function effectiveEmployer(o: Opportunity): string | null {
   if (o.overrides.employer) return o.overrides.employer;
-  const imported = o.listing.provider === 'page' || o.listing.provider === 'manual';
+  // Adzuna e Jooble riportano spesso annunci di agenzie: chi pubblica non è per forza il datore
+  const imported = o.listing.provider === 'page' || o.listing.provider === 'manual' || isAggregator(o.listing.provider);
   if (o.recruiterSource || (imported && o.extraction.anonymousClient.value)) return null;
   return o.listing.employer;
 }
@@ -104,7 +105,8 @@ export function assess(o: Opportunity, ctx: AssessContext): Assessment {
   const mine = ctx.applications.filter((a) => a.opportunityId === o.id || (!!emp && normalizeEmployer(a.employer) === emp && (!a.title || fold(a.title) === fold(l.title))));
   const exact = mine.filter((a) => a.opportunityId === o.id || fold(a.title) === fold(l.title));
   if (exact.some((a) => SENT_STATUSES.includes(a.status))) add('applied', 'Candidature', 'fail', 'exclude', 'Candidatura già inviata');
-  else if (mine.some((a) => a.status === 'unknown')) add('applied', 'Candidature', 'unknown', 'clarify', 'Possibile candidatura nello storico: da riconciliare');
+  // una candidatura a questo datore senza il ruolo può essere proprio questa
+  else if (mine.some((a) => a.status === 'unknown' || (!a.title && SENT_STATUSES.includes(a.status)))) add('applied', 'Candidature', 'unknown', 'clarify', 'Possibile candidatura nello storico: da riconciliare');
 
   const excluded = matching(l.title, s.search.excludedKeywords);
   if (excluded.length) add('role', 'Ruolo', 'fail', 'exclude', `Titolo escluso: ${excluded.join(', ')}`);
