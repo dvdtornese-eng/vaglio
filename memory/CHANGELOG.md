@@ -2,6 +2,7 @@
 
 ## 23/12/2026 – Basi dell'elenco
 - Menu del tasto destro su annunci e candidature; selezione di più annunci (salva, segna inviate, CSV, elimina, un solo «Annulla»).
+- In File (e nel foglio Comandi): «Installa app», «Torna al sito» (non per gli account limitati a Vaglio) ed «Esci».
 - Divisorio elenco/anteprima regolabile e ricordato; filtro e ordine ricordati; tasti Canc e x; avviso quando manca la connessione.
 
 ## 0.1.0 (in lavorazione)

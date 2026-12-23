@@ -66,6 +66,12 @@ function vg_utente(): ?int
     return empty($_SESSION['vg_entrato']) ? null : 1;
 }
 
+/** Vero se l'account del sito apre solo questa app. */
+function vg_confinato(): bool
+{
+    return vg_su_sito() && function_exists('utente_db_solo_app') && utente_db_solo_app((string) utente_autenticato()) !== null;
+}
+
 function vg_csrf(): string
 {
     if (vg_su_sito()) return token_csrf();
