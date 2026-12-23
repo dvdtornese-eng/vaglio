@@ -40,7 +40,11 @@ button, .button, .nav a, .lrow-actions a { -webkit-touch-callout: none; }
   .w-apps select { font-size: max(16px, 1em); }
   .w-apps a { display: inline-block; padding-block: 8px; }
   .an-tabs a { min-height: 44px; }
+  .ticket h3 a, li > p > a[href^='#/candidature/'] { display: inline-block; padding-block: 10px; }
 }
+
+/* indietro, dentro una scheda */
+.topbar .topbar-back { gap: 2px; margin-left: -8px; font-size: 1.15rem; }
 
 /* ---------- gesti ---------- */
 @media (pointer: coarse) {

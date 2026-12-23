@@ -88,3 +88,23 @@ test('manifesto e icone per la schermata Home', async ({ page, request }) => {
   const manifest = await (await request.get('/manifest.webmanifest')).json();
   for (const icon of manifest.icons) expect((await request.get(`/${icon.src}`)).headers()['content-type']).toBe('image/png');
 });
+
+test('dentro una scheda la barra in alto riporta all’elenco', async ({ page }) => {
+  await page.goto('/?demo#/annunci');
+  await page.locator('.lrow .lrow-title a').first().click();
+  await expect(page).toHaveURL(/#\/annuncio\//);
+  await page.locator('.topbar-back').click();
+  await expect(page).toHaveURL(/#\/annunci$/);
+  await expect(page.locator('.topbar-back')).toHaveCount(0);
+});
+
+test('i file dell’app restano sul telefono, le pagine no', async ({ page }) => {
+  // senza demo l'app si registra il suo aiutante; il server dei dati qui non serve
+  await page.route('**/api.php**', (r) => r.fulfill({ status: 500, body: '' }));
+  await page.goto('/#/oggi');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('vaglio-assets-1')).keys()).map((r) => new URL(r.url).pathname))).not.toEqual([]);
+  const paths = await page.evaluate(async () => (await (await caches.open('vaglio-assets-1')).keys()).map((r) => new URL(r.url).pathname));
+  expect(paths.every((p) => p.startsWith('/assets/'))).toBe(true);
+});

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useApp } from './store.tsx';
 import { go, useUi, UiProvider } from './ui-state.tsx';
 import { useCommands, viewCommand, PAGES } from './commands.ts';
@@ -8,15 +8,18 @@ import { Palette } from './Palette.tsx';
 import { AddDialog, DeleteDialog, HelpDialog } from './Dialogs.tsx';
 import { Toasts } from './Toasts.tsx';
 import { usePhone } from './phone.ts';
+import { later, preloadViews } from './later.tsx';
 import { TrialBar, TrialPanel } from './TrialPanel.tsx';
 import { Oggi } from './views/Oggi.tsx';
-import { Gallery, WidgetDialog } from './views/Gallery.tsx';
 import { Opportunita } from './views/Opportunita.tsx';
-import { Dettaglio } from './views/Dettaglio.tsx';
-import { Candidature } from './views/Candidature.tsx';
-import { Reports } from './views/Reports.tsx';
-import { Criteri } from './views/Criteri.tsx';
-import { Fonti } from './views/Fonti.tsx';
+
+const Dettaglio = later(() => import('./views/Dettaglio.tsx').then((m) => m.Dettaglio));
+const Candidature = later(() => import('./views/Candidature.tsx').then((m) => m.Candidature));
+const Reports = later(() => import('./views/Reports.tsx').then((m) => m.Reports));
+const Criteri = later(() => import('./views/Criteri.tsx').then((m) => m.Criteri));
+const Fonti = later(() => import('./views/Fonti.tsx').then((m) => m.Fonti));
+const Gallery = later(() => import('./views/Gallery.tsx').then((m) => m.Gallery));
+const WidgetDialog = later(() => import('./views/Gallery.tsx').then((m) => m.WidgetDialog));
 
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ['TEXTAREA', 'SELECT'].includes(el.tagName) || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'range'].includes((el as HTMLInputElement).type)));
 
@@ -90,6 +93,7 @@ function Frame() {
   const ui = useUi();
   useShortcuts();
   useAppearance();
+  useEffect(preloadViews, []);
   usePhone(app, `${PAGES.find((p) => p.path === (ui.page === 'annuncio' ? 'annunci' : ui.page))!.label} · Vaglio`);
 
   const views: Record<string, ReactNode> = {
@@ -107,7 +111,7 @@ function Frame() {
         {app.backend.demo && <aside className="demo-note" aria-label="Modalità demo">Demo: aziende, annunci e tragitti sono inventati. Niente viene salvato.</aside>}
         <TrialBar />
         <main id="contenuto" className="content" tabIndex={-1}>
-          {views[ui.page]}
+          <Suspense fallback={<p className="sub" role="status">Carico…</p>}>{views[ui.page]}</Suspense>
         </main>
         <footer className="credits">
           <p>Orari dei mezzi da <a href="https://transitous.org/sources/" target="_blank" rel="noopener noreferrer">Transitous e le sue fonti</a>. Dati delle mappe © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">i collaboratori di OpenStreetMap</a>.</p>
@@ -122,8 +126,8 @@ function Frame() {
       {ui.dialog === 'add' && <AddDialog />}
       {ui.dialog === 'delete' && <DeleteDialog />}
       {ui.dialog === 'sheet' && <CommandSheet />}
-      {ui.dialog === 'gallery' && <Gallery />}
-      {ui.dialog === 'widget' && <WidgetDialog />}
+      {ui.dialog === 'gallery' && <Suspense><Gallery /></Suspense>}
+      {ui.dialog === 'widget' && <Suspense><WidgetDialog /></Suspense>}
     </div>
   );
 }
