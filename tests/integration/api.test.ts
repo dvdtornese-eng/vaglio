@@ -393,6 +393,71 @@ describe('più persone sullo stesso sito', () => {
   });
 });
 
+describe('storico dei report', () => {
+  const card = (id: string, extra: Record<string, unknown> = {}) => ({ id, employer: 'Zorblat', title: 'Buyer', url: `https://jobs.example.com/${id}`, score: 60, reasons: ['non serve'], ...extra });
+  const report = (localDate: string) => ({
+    schemaVersion: 1, localDate, coverage: 'complete', target: 10, counts: { confirmed: 1, missing: 9, clarify: 0, updates: 1 },
+    confirmed: [card('1')], clarify: [], updates: [card('2')], limits: ['x'],
+    stats: { total: 3, groups: { confirmed: 1, clarify: 0, excluded: 2, unverifiable: 0 }, stops: [{ id: 'role', label: 'Ruolo', stops: 2, only: 2, asks: 0 }] },
+  });
+
+  it('dal più recente, in forma breve', async () => {
+    const { client } = await app();
+    expect((await client.send('/api.php?azione=storico')).json).toEqual({ ok: true, reports: [] });
+    await client.ok('report-salva', { report: report('2026-12-22'), ids: [] });
+    await client.ok('report-salva', { report: report('2026-12-23'), ids: [] });
+    await client.ok('report-salva', { report: report('2026-12-23'), ids: [] });
+    const { reports } = (await client.send('/api.php?azione=storico')).json;
+    expect(reports.map((r: any) => [r.localDate, r.version])).toEqual([['2026-12-23', 2], ['2026-12-23', 1], ['2026-12-22', 1]]);
+    const { stats, counts } = report('2026-12-22');
+    expect(reports[2]).toEqual({
+      id: expect.any(String), localDate: '2026-12-22', version: 1, createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), coverage: 'complete', target: 10, counts, stats,
+      cards: [
+        { id: '1', group: 'confirmed', employer: 'Zorblat', title: 'Buyer', url: 'https://jobs.example.com/1', score: 60 },
+        { id: '2', group: 'updates', employer: 'Zorblat', title: 'Buyer', url: 'https://jobs.example.com/2', score: 60 },
+      ],
+    });
+  });
+
+  it('un report incompleto o strano non fa errore: valori sicuri', async () => {
+    const { client } = await app();
+    await client.ok('report-salva', { report: { localDate: '2026-12-22' }, ids: [] });
+    await client.ok('report-salva', { report: {
+      localDate: '2026-12-23', coverage: ['x'], target: 'dieci', counts: 'no', stats: { total: '3', groups: 1 },
+      confirmed: 'no', clarify: [null, 7, {}, { id: 5, employer: { x: 1 }, score: -1 }], updates: { a: card('9', { title: ['x'] }) },
+    }, ids: [] });
+    await client.ok('report-salva', { report: { localDate: '2026-12-24', stats: { total: 2, groups: {}, stops: ['x', { id: 'role' }] } }, ids: [] });
+    const r = await client.send('/api.php?azione=storico');
+    expect(r.status, r.body).toBe(200);
+    const [partialStats, odd, empty] = r.json.reports;
+    const zero = { confirmed: 0, missing: 0, clarify: 0, updates: 0 };
+    expect(empty).toMatchObject({ coverage: 'partial', target: 0, counts: zero, stats: null, cards: [] });
+    expect(odd).toMatchObject({ coverage: 'partial', target: 0, counts: zero, stats: null });
+    expect(odd.cards).toEqual([
+      { id: '5', group: 'clarify', employer: '', title: '', url: '', score: 0 },
+      { id: '9', group: 'updates', employer: 'Zorblat', title: '', url: 'https://jobs.example.com/9', score: 60 },
+    ]);
+    expect(partialStats.stats).toEqual({ total: 2, groups: { confirmed: 0, clarify: 0, excluded: 0, unverifiable: 0 }, stops: [{ id: 'role', label: '', stops: 0, only: 0, asks: 0 }] });
+  });
+
+  it('solo i propri report, al massimo 180', async () => {
+    const { client, data, port } = await app();
+    await run('php', ['-r', `$d = new PDO('sqlite:' . getenv('DB'));
+      $q = $d->prepare('INSERT INTO vg_report (utente_id, data_locale, versione, creato, json) VALUES (?,?,?,?,?)');
+      for ($i = 1; $i <= 185; $i++) $q->execute([1, '2026-12-23', $i, 'x', '{}']);
+      $q->execute([1, '2026-12-24', 1, 'x', 'non è json']);
+      $q->execute([2, '2026-12-23', 1, 'x', '{"confirmed":[{"id":"segreto"}]}']);`], { cwd: ROOT, env: { ...cleanEnv(), DB: join(data, 'vaglio.sqlite') } });
+    const r = await client.send('/api.php?azione=storico');
+    expect(r.status, r.body).toBe(200);
+    expect(r.json.reports).toHaveLength(180);
+    expect(r.json.reports[0]).toMatchObject({ localDate: '2026-12-24', coverage: 'partial', stats: null, cards: [] });
+    expect(r.json.reports[1].version).toBe(185);
+    expect(r.body).not.toContain('segreto');
+    const anonymous = new Client(port);
+    expect((await anonymous.send('/api.php?azione=storico')).body).not.toContain('2026-12');
+  });
+});
+
 describe('vg_destinazione (SSRF)', () => {
   const rejected = [
     'http://127.0.0.1/', 'http://localhost/', 'http://2130706433/', 'http://10.0.0.5/', 'http://172.16.0.1/', 'http://192.168.1.1/',

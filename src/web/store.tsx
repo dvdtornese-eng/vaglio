@@ -94,7 +94,11 @@ export function AppProvider({ backend, initial, children }: { backend: Backend; 
   }, [backend]);
 
   const makeReport = useCallback(async (s: ServerState) => {
-    await saveDailyReport(backend.post.bind(backend), parseSettings(s.settings), s);
+    const cfg = parseSettings(s.settings);
+    // il report di oggi già salvato: le sue proposte restano nella nuova versione
+    const today = localParts(new Date(), cfg.schedule.timezone).date;
+    const ref = s.reports.find((r) => r.localDate === today);
+    await saveDailyReport(backend.post.bind(backend), cfg, s, ref ? await backend.report(ref.id) : null);
   }, [backend]);
 
   const runSearch = useCallback(async () => {

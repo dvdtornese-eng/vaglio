@@ -1,6 +1,7 @@
 import type { ApplicationEvent } from '../domain/types.ts';
 import type { StoredItem } from '../domain/model.ts';
 import type { Report } from '../domain/report.ts';
+import type { HistoryEntry } from '../domain/history.ts';
 import type { Aggregator } from '../domain/aggregators.ts';
 
 export interface Source { id: string; kind: string; token: string; name: string; recruiter: boolean; enabled: boolean; checkedAt: string | null; result: 'ok' | 'errore' | null; message: string | null }
@@ -17,6 +18,8 @@ export interface Backend {
   readonly demo: boolean;
   state(): Promise<ServerState>;
   report(id: string): Promise<Report>;
+  /** I report salvati in forma breve, dal più recente. */
+  history(): Promise<HistoryEntry[]>;
   post<T = Record<string, unknown>>(action: string, body?: unknown): Promise<T>;
   exportAll(): Promise<Blob>;
 }
@@ -42,6 +45,7 @@ export function httpBackend(): Backend {
     demo: false,
     async state() { const s = await call<ServerState>('azione=stato'); csrf = s.csrf; return s; },
     async report(id) { return (await call<{ report: Report }>(`azione=report&id=${encodeURIComponent(id)}`)).report; },
+    async history() { return (await call<{ reports: HistoryEntry[] }>('azione=storico')).reports; },
     post(action, body = {}) { return call(`azione=${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify(body) }); },
     async exportAll() {
       const res = await fetch('api.php?azione=esporta', { credentials: 'same-origin' });

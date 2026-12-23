@@ -16,6 +16,7 @@ Risposte JSON `{"ok":true,…}` oppure `{"ok":false,"errore":"…"}`. Le scrittu
 |---|---|---|
 | GET | `stato` | tutto ciò che serve all'app, compreso `csrf` |
 | GET | `report` | `id` |
+| GET | `storico` | — → `reports` (`HistoryEntry[]` di `src/domain/history.ts`): i propri, dal più recente, al massimo 180 |
 | GET | `esporta` | scarica tutti i dati |
 | POST | `configura`, `entra` | `password` (solo autonoma) |
 | POST | `esci` | — |
@@ -79,10 +80,15 @@ sostituiti dai default nell'app. L'aspetto (`prefsSchema`) non cambia i giudizi.
 ## Report (`schemaVersion` 1)
 
 `localDate`, `generatedAt`, `timezone`, `settingsVersion`, `coverage` (`complete`, `partial`, `failed`), `target`,
-`counts {confirmed, missing, clarify, updates}`, `confirmed[]`, `clarify[]`, `updates[]`, `limits[]`.
+`counts {confirmed, missing, clarify, updates}`, `confirmed[]`, `clarify[]`, `updates[]`, `limits[]`, `stats?` (`total`, `groups`, `stops[]` di tutti gli annunci
+archiviati; manca nei report vecchi). In `storico`, ciò che manca vale 0 o vuoto, la copertura ignota vale
+`partial` e `stats` è `null`.
 
 CSV, colonne: `gruppo, datore, ruolo, link, pubblicato, verificato, sede, contratto, ral, modalita, tragitto,
-punteggio, mancanti, da_chiarire, schema`.
+punteggio, mancanti, da_chiarire, segnalato_prima, cambiamenti, criteri, schema`.
+
+Ogni versione di un report dello stesso giorno è completa: ripete le proposte di oggi ancora valide e aggiunge le
+nuove. Due copie della stessa opportunità (`possibleDuplicateOf`) non diventano due proposte.
 
 ## Esportazione completa
 
