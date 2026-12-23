@@ -1,0 +1,42 @@
+# Controlli su ogni pull request; la pubblicazione li richiama prima di caricare.
+name: Verifica
+
+on:
+  pull_request: {}
+  workflow_call: {}
+
+permissions:
+  contents: read
+
+jobs:
+  verifica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, intl, mbstring, pdo_sqlite
+          coverage: none
+      - name: Dipendenze
+        run: npm ci
+      - name: Tipi
+        run: npm run typecheck
+      - name: Prove
+        run: npm test
+      - name: Compilazione
+        run: npm run build
+      - name: Sintassi PHP
+        run: find public dev -name '*.php' -print0 | xargs -0 -n1 php -l
+      # qui non c'è private/denylist.txt: valgono solo gli schemi generici
+      - name: Riservatezza
+        run: npm run check:privacy
+      - name: Browser per le prove
+        run: npx playwright install --with-deps chromium
+      - name: Prove nel browser
+        run: npm run test:e2e

@@ -1,0 +1,90 @@
+<?php
+/** Archivio di Vaglio. Ogni riga ha il suo utente_id e ogni query lo usa: ognuno vede solo le proprie cose. */
+declare(strict_types=1);
+
+function vg_schema(PDO $pdo): void
+{
+    $pdo->exec('
+      CREATE TABLE IF NOT EXISTS vg_chiavi (utente_id INTEGER NOT NULL, chiave TEXT NOT NULL, valore TEXT NOT NULL, PRIMARY KEY (utente_id, chiave));
+      CREATE TABLE IF NOT EXISTS vg_criteri (utente_id INTEGER NOT NULL, versione INTEGER NOT NULL, json TEXT NOT NULL, creato TEXT NOT NULL, PRIMARY KEY (utente_id, versione));
+      CREATE TABLE IF NOT EXISTS vg_fonti (id INTEGER PRIMARY KEY, utente_id INTEGER NOT NULL, tipo TEXT NOT NULL, codice TEXT NOT NULL, nome TEXT NOT NULL,
+        recruiter INTEGER NOT NULL DEFAULT 0, attiva INTEGER NOT NULL DEFAULT 1, ultimo_controllo TEXT, ultimo_esito TEXT, messaggio TEXT, UNIQUE (utente_id, tipo, codice));
+      CREATE TABLE IF NOT EXISTS vg_annunci (id INTEGER PRIMARY KEY, utente_id INTEGER NOT NULL, chiave TEXT NOT NULL, fonte_id INTEGER, annuncio TEXT NOT NULL,
+        precedente TEXT, verifica_stato TEXT NOT NULL, verifica_data TEXT NOT NULL, verifica_nota TEXT NOT NULL, correzioni TEXT, percorsi TEXT,
+        visto TEXT NOT NULL, aggiornato TEXT NOT NULL, segnalato TEXT, UNIQUE (utente_id, chiave));
+      CREATE TABLE IF NOT EXISTS vg_candidature (id INTEGER PRIMARY KEY, utente_id INTEGER NOT NULL, annuncio_id INTEGER, datore TEXT NOT NULL, titolo TEXT NOT NULL,
+        stato TEXT NOT NULL, data TEXT, nota TEXT NOT NULL, creato TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS vg_report (id INTEGER PRIMARY KEY, utente_id INTEGER NOT NULL, data_locale TEXT NOT NULL, versione INTEGER NOT NULL, creato TEXT NOT NULL,
+        json TEXT NOT NULL, UNIQUE (utente_id, data_locale, versione));
+      CREATE TABLE IF NOT EXISTS vg_giri (id INTEGER PRIMARY KEY, utente_id INTEGER NOT NULL, chiave TEXT NOT NULL, origine TEXT NOT NULL, stato TEXT NOT NULL,
+        iniziato TEXT NOT NULL, finito TEXT, coda TEXT NOT NULL, esiti TEXT NOT NULL, UNIQUE (utente_id, chiave));
+    ');
+}
+
+function vg_ora(): string { return gmdate('Y-m-d\TH:i:s\Z'); }
+
+function vg_q(string $sql, array $p = []): PDOStatement
+{
+    $q = vg_db()->prepare($sql);
+    $q->execute($p);
+    return $q;
+}
+function vg_uno(string $sql, array $p = []): ?array { $r = vg_q($sql, $p)->fetch(PDO::FETCH_ASSOC); return $r === false ? null : $r; }
+function vg_tutti(string $sql, array $p = []): array { return vg_q($sql, $p)->fetchAll(PDO::FETCH_ASSOC); }
+
+function vg_chiave(int $u, string $chiave): ?string { return vg_uno('SELECT valore FROM vg_chiavi WHERE utente_id = ? AND chiave = ?', [$u, $chiave])['valore'] ?? null; }
+function vg_chiave_scrivi(int $u, string $chiave, string $valore): void
+{
+    vg_q('INSERT INTO vg_chiavi (utente_id, chiave, valore) VALUES (?, ?, ?) ON CONFLICT (utente_id, chiave) DO UPDATE SET valore = excluded.valore', [$u, $chiave, $valore]);
+}
+
+/** I criteri attuali: [versione, oggetto]. La validazione completa la fa l'app con il suo schema. */
+function vg_criteri(int $u): array
+{
+    $r = vg_uno('SELECT versione, json FROM vg_criteri WHERE utente_id = ? ORDER BY versione DESC LIMIT 1', [$u]);
+    return $r === null ? [0, new stdClass()] : [(int) $r['versione'], json_decode($r['json'])];
+}
+
+function vg_dec(?string $json): mixed { return $json === null ? null : json_decode($json); }
+function vg_enc(mixed $v): string { return (string) json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE); }
+
+/** Tutto ciò che serve all'app per mostrare e giudicare. */
+function vg_stato(int $u): array
+{
+    [$versione, $criteri] = vg_criteri($u);
+    $voci = array_map(static fn(array $r): array => [
+        'id' => (string) $r['id'],
+        'sourceId' => $r['fonte_id'] === null ? null : (string) $r['fonte_id'],
+        'recruiterSource' => (bool) $r['recruiter'],
+        'listing' => vg_dec($r['annuncio']),
+        'previous' => vg_dec($r['precedente']),
+        'verification' => ['state' => $r['verifica_stato'], 'checkedAt' => $r['verifica_data'], 'note' => $r['verifica_nota']],
+        'overrides' => vg_dec($r['correzioni']) ?? new stdClass(),
+        'routes' => vg_dec($r['percorsi']),
+        'firstSeenAt' => $r['visto'],
+        'updatedAt' => $r['aggiornato'],
+        'reportedAt' => $r['segnalato'],
+    ], vg_tutti('SELECT a.*, COALESCE(f.recruiter, 0) AS recruiter FROM vg_annunci a LEFT JOIN vg_fonti f ON f.id = a.fonte_id AND f.utente_id = a.utente_id WHERE a.utente_id = ? ORDER BY a.id', [$u]));
+    $candidature = array_map(static fn(array $r): array => [
+        'id' => (string) $r['id'], 'opportunityId' => $r['annuncio_id'] === null ? null : (string) $r['annuncio_id'], 'employer' => $r['datore'], 'title' => $r['titolo'],
+        'status' => $r['stato'], 'date' => $r['data'], 'note' => $r['nota'], 'createdAt' => $r['creato'],
+    ], vg_tutti('SELECT * FROM vg_candidature WHERE utente_id = ? ORDER BY id', [$u]));
+    $fonti = array_map(static fn(array $r): array => [
+        'id' => (string) $r['id'], 'kind' => $r['tipo'], 'token' => $r['codice'], 'name' => $r['nome'], 'recruiter' => (bool) $r['recruiter'], 'enabled' => (bool) $r['attiva'],
+        'checkedAt' => $r['ultimo_controllo'], 'result' => $r['ultimo_esito'], 'message' => $r['messaggio'],
+    ], vg_tutti('SELECT * FROM vg_fonti WHERE utente_id = ? ORDER BY nome', [$u]));
+    $report = array_map(static fn(array $r): array => ['id' => (string) $r['id'], 'localDate' => $r['data_locale'], 'version' => (int) $r['versione'], 'createdAt' => $r['creato']],
+        vg_tutti('SELECT id, data_locale, versione, creato FROM vg_report WHERE utente_id = ? ORDER BY id DESC LIMIT 200', [$u]));
+    $giro = vg_uno('SELECT * FROM vg_giri WHERE utente_id = ? ORDER BY id DESC LIMIT 1', [$u]);
+    return [
+        'settingsVersion' => $versione,
+        'settings' => $criteri,
+        'prefs' => vg_dec(vg_chiave($u, 'aspetto')) ?? new stdClass(),
+        'items' => $voci,
+        'applications' => $candidature,
+        'sources' => $fonti,
+        'reports' => $report,
+        'run' => $giro === null ? null : ['id' => (string) $giro['id'], 'status' => $giro['stato'], 'trigger' => $giro['origine'], 'startedAt' => $giro['iniziato'],
+            'finishedAt' => $giro['finito'], 'results' => vg_dec($giro['esiti']) ?? [], 'pending' => count(vg_dec($giro['coda']) ?? [])],
+    ];
+}

@@ -1,0 +1,103 @@
+# Pubblica Vaglio in _privato/apps/vaglio/ di un sito PHP che ha già l'accesso (vedi docs/runbook.md).
+# Si carica solo se ci sono i Secrets FTP e la variabile VAGLIO_PUBBLICA vale «si»: altrimenti si controlla soltanto.
+name: Pubblica
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pubblica
+  cancel-in-progress: false
+
+jobs:
+  verifica:
+    uses: ./.github/workflows/verifica.yml
+
+  pubblica:
+    needs: verifica
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FTP_CARTELLA: ${{ vars.FTP_CARTELLA || secrets.FTP_CARTELLA || '/www.tornil.it/' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - name: Compila
+        run: |
+          npm ci
+          npm run build
+
+      - name: Secrets, interruttore e cartella sul server
+        id: dove
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          VAGLIO_PUBBLICA: ${{ vars.VAGLIO_PUBBLICA }}
+          FTP_CERTIFICATO: ${{ vars.FTP_CERTIFICATO }}
+        run: |
+          echo "pronto=no" >> "$GITHUB_OUTPUT"
+          if [ -z "$FTP_SERVER" ] || [ -z "$FTP_USERNAME" ] || [ -z "$FTP_PASSWORD" ]; then
+            echo "::warning::Mancano i Secrets FTP_SERVER, FTP_USERNAME o FTP_PASSWORD: compilato ma NON pubblicato."
+            exit 0
+          fi
+          if [ "$VAGLIO_PUBBLICA" != "si" ]; then
+            echo "::warning::La variabile VAGLIO_PUBBLICA non vale «si»: compilato ma NON pubblicato."
+            exit 0
+          fi
+          APPS="${FTP_CARTELLA%/}/_privato/apps/"
+          # se la cartella delle app del sito non c'è o è vuota, il percorso è sbagliato: non si carica niente
+          # il certificato si controlla, altrimenti la password può finire a chi si mette in mezzo
+          LIBERO=''
+          if [ "$FTP_CERTIFICATO" = "ignora" ]; then
+            LIBERO='--insecure'
+            echo "::warning::FTP_CERTIFICATO=ignora: il certificato del server FTP non viene controllato."
+          fi
+          ELENCO=$(curl -sS --ssl-reqd $LIBERO --list-only --max-time 60 -u "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER$APPS" || true)
+          if ! printf '%s\n' "$ELENCO" | tr -d '\r' | grep -qvxE '\.{0,2}'; then
+            echo "::error::Sul server non trovo la cartella _privato/apps/ (o è vuota): controlla FTP_CARTELLA. Se qui sopra curl segnala il certificato, vedi FTP_CERTIFICATO nel README."
+            exit 1
+          fi
+          {
+            echo "pronto=si"
+            echo "cartella=${APPS}vaglio/"
+          } >> "$GITHUB_OUTPUT"
+
+      # sul server va solo l'impronta della chiave dell'orologio, mai la chiave
+      - name: Impronta della chiave dell'orologio
+        if: steps.dove.outputs.pronto == 'si'
+        env:
+          VAGLIO_OROLOGIO_CHIAVE: ${{ secrets.VAGLIO_OROLOGIO_CHIAVE }}
+        run: |
+          if [ -z "$VAGLIO_OROLOGIO_CHIAVE" ]; then
+            echo "::notice::Secret VAGLIO_OROLOGIO_CHIAVE assente: la ricerca pianificata resta spenta."
+            exit 0
+          fi
+          if [ "${#VAGLIO_OROLOGIO_CHIAVE}" -lt 30 ]; then
+            echo "::error::VAGLIO_OROLOGIO_CHIAVE deve avere almeno 30 caratteri."
+            exit 1
+          fi
+          IMPRONTA=$(printf '%s' "$VAGLIO_OROLOGIO_CHIAVE" | sha256sum | cut -d' ' -f1)
+          printf "<?php return '%s';\n" "$IMPRONTA" > dist/lib/chiave.php
+
+      - name: Carica via FTP
+        if: steps.dove.outputs.pronto == 'si'
+        # riceve la password FTP: versione fissata al commit, un'etichetta si può spostare
+        uses: SamKirkland/FTP-Deploy-Action@8e83cea8672e3fbcbb9fdafff34debf6ae4c5f65 # v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          security: ${{ vars.FTP_CERTIFICATO == 'ignora' && 'loose' || 'strict' }}
+          local-dir: ./dist/
+          server-dir: ${{ steps.dove.outputs.cartella }}

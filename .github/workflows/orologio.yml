@@ -1,0 +1,49 @@
+# La ricerca pianificata sul sito: l'hosting non ha operazioni pianificate, quindi ogni mezz'ora si bussa alla porta
+# dell'orologio. È il sito a decidere se è ora (giorni, ora e fuso stanno nei criteri); ogni chiamata fa un passo.
+# Parte solo con la variabile VAGLIO_OROLOGIO_URL e il Secret VAGLIO_OROLOGIO_CHIAVE.
+name: Orologio
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: orologio
+  cancel-in-progress: false
+
+jobs:
+  bussa:
+    if: vars.VAGLIO_OROLOGIO_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Fa avanzare la ricerca, un passo alla volta
+        env:
+          URL: ${{ vars.VAGLIO_OROLOGIO_URL }}
+          CHIAVE: ${{ secrets.VAGLIO_OROLOGIO_CHIAVE }}
+        run: |
+          if [ -z "$CHIAVE" ]; then
+            echo "::notice::Secret VAGLIO_OROLOGIO_CHIAVE assente: niente da fare."
+            exit 0
+          fi
+          case "$URL" in
+            https://*) ;;
+            *) echo "::error::VAGLIO_OROLOGIO_URL deve cominciare con https://"; exit 1 ;;
+          esac
+          for passo in $(seq 1 200); do
+            CODICE=$(printf 'X-Vaglio-Chiave: %s\n' "$CHIAVE" | curl -sS -X POST --data '' --max-time 90 -H @- -o risposta.json -w '%{http_code}' "$URL") || CODICE=000
+            # del corpo della risposta si leggono solo «ok» e «continua»: i registri sono pubblici
+            OK=$(jq -r '.ok == true' risposta.json 2>/dev/null || echo false)
+            CONTINUA=$(jq -r '.continua == true' risposta.json 2>/dev/null || echo false)
+            echo "Passo $passo: HTTP $CODICE, ok=$OK, continua=$CONTINUA"
+            if [ "$CODICE" != "200" ] || [ "$OK" != "true" ]; then
+              echo "::error::Il sito non ha risposto come previsto: vedi docs/runbook.md."
+              exit 1
+            fi
+            if [ "$CONTINUA" != "true" ]; then exit 0; fi
+            sleep 2
+          done
+          echo "::warning::Raggiunti 200 passi: il resto al prossimo giro."

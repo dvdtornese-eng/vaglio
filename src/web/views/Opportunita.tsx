@@ -1,0 +1,185 @@
+import { useEffect, useState } from 'react';
+import { effectiveSalary, formatSalary, workModeLabel } from '../../domain/assess.ts';
+import type { Group, Opportunity } from '../../domain/types.ts';
+import { useCommands } from '../commands.ts';
+import { Icon } from '../icons.tsx';
+import { CommandButton } from '../Ribbon.tsx';
+import { employerName, placeName, tidy, worstMinutes } from '../sieve.ts';
+import { useApp } from '../store.tsx';
+import { Empty, ListingRow, Mark, MeshPath, commuteShort } from '../ui.tsx';
+import { useUi } from '../ui-state.tsx';
+
+type Filter = Group | 'all';
+type Sort = 'score' | 'newest' | 'commute';
+const FILTERS: [Filter, string][] = [['all', 'Tutte'], ['confirmed', 'Confermate'], ['clarify', 'Da chiarire'], ['unverifiable', 'Non verificabili'], ['excluded', 'Escluse']];
+const ORDER: Record<Group, number> = { confirmed: 0, clarify: 1, unverifiable: 2, excluded: 3 };
+
+// Le scelte restano quando si torna indietro da un annuncio.
+const memory: { filter: Filter; q: string; sort: Sort } = { filter: 'all', q: '', sort: 'score' };
+
+const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+function commuteMinutes(o: Opportunity): number {
+  if (!o.commute) return Infinity;
+  const total = (worstMinutes(o, 'outbound') ?? 0) + (worstMinutes(o, 'inbound') ?? 0);
+  return total || Infinity;
+}
+
+const published = (o: Opportunity) => Date.parse(o.listing.publishedAt ?? o.firstSeenAt) || 0;
+
+/** Su schermi larghi l'annuncio scelto si legge accanto all'elenco. */
+function useWide() {
+  const query = '(min-width: 1180px)';
+  const [wide, setWide] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const on = () => setWide(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+
+export function Opportunita() {
+  const app = useApp();
+  const ui = useUi();
+  const wide = useWide();
+  const [filter, setFilterState] = useState<Filter>(() => {
+    const asked = new URLSearchParams(location.hash.split('?')[1] ?? '').get('gruppo');
+    return FILTERS.find(([f]) => f === asked)?.[0] ?? memory.filter;
+  });
+  const [q, setQState] = useState(memory.q);
+  const [sort, setSortState] = useState<Sort>(memory.sort);
+  const setFilter = (f: Filter) => { memory.filter = f; setFilterState(f); };
+  const setQ = (v: string) => { memory.q = v; setQState(v); };
+  const setSort = (v: Sort) => { memory.sort = v; setSortState(v); };
+
+  const needle = plain(q.trim());
+  const found = app.opportunities.filter((o) => !needle
+    || plain([o.listing.title, employerName(o), o.overrides.location ?? o.listing.location ?? ''].join(' ')).includes(needle));
+  const count = (f: Filter) => (f === 'all' ? found.length : found.filter((o) => o.assessment.group === f).length);
+  const list = found.filter((o) => filter === 'all' || o.assessment.group === filter).sort((a, b) => {
+    const byScore = b.assessment.score - a.assessment.score || a.id.localeCompare(b.id);
+    if (sort === 'newest') return published(b) - published(a) || byScore;
+    if (sort === 'commute') {
+      const x = commuteMinutes(a), y = commuteMinutes(b);
+      return x === y ? byScore : x - y;
+    }
+    return ORDER[a.assessment.group] - ORDER[b.assessment.group] || byScore;
+  });
+  const picked = wide ? list.find((o) => o.id === ui.selectedId) ?? null : null;
+
+  // j e k scorrono l'elenco
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!ui.singleKeys || ui.dialog || e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'j' && e.key !== 'k')) return;
+      if ((e.target as HTMLElement).closest('input, textarea, select')) return;
+      const at = list.findIndex((o) => o.id === ui.selectedId);
+      const next = list[Math.max(0, Math.min(list.length - 1, at + (e.key === 'j' ? 1 : -1)))];
+      if (!next) return;
+      e.preventDefault();
+      if (wide) ui.select(next.id);
+      const row = document.querySelector<HTMLElement>(`[data-listing="${CSS.escape(next.id)}"]`);
+      row?.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: 'nearest' });
+      if (!wide) ui.select(next.id);
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  });
+
+  return (
+    <>
+      <header className="page-head">
+        <div>
+          <h1>Annunci</h1>
+          <p className="sub">Tutto quello che hai raccolto, giudicato con {app.trying ? 'i criteri che stai provando' : 'i criteri di adesso'}.</p>
+        </div>
+        <button type="button" className="primary" onClick={() => ui.open('add')}><Icon name="plus" size={18} />Aggiungi un annuncio</button>
+      </header>
+
+      <div className="filterbar">
+        <div className="segmented" role="group" aria-label="Filtra per gruppo">
+          {FILTERS.map(([f, label]) => (
+            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{label} <span className="n">{count(f)}</span></button>
+          ))}
+        </div>
+        <label className="searchbox">
+          <Icon name="search" size={18} />
+          <span className="sr-only">Cerca per ruolo, datore o sede</span>
+          <input type="search" placeholder="Ruolo, datore o sede" value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <label className="inline">
+          <span>Ordina per</span>
+          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+            <option value="score">Coerenza con i criteri</option>
+            <option value="newest">Più recenti</option>
+            <option value="commute">Tragitto più breve</option>
+          </select>
+        </label>
+      </div>
+      <p className="sr-only" role="status">{list.length} annunci mostrati</p>
+
+      <div className={wide && list.length ? 'split' : undefined}>
+        {list.length > 0 ? (
+          <section className="listbox" aria-labelledby="elenco">
+            <h2 id="elenco" className="sr-only">Elenco</h2>
+            <div className="rows">{list.map((o) => <ListingRow key={o.id} o={o} picked={picked?.id === o.id} onPick={wide ? ui.select : undefined} />)}</div>
+          </section>
+        ) : app.opportunities.length === 0 ? (
+          <Empty title="Non c'è ancora nessun annuncio">
+            {app.server.run?.status === 'failed' && <p>L'ultima ricerca non è riuscita: non significa che non ci siano annunci.</p>}
+            <p><a href="#/fonti">Aggiungi una fonte</a> e cerca dalla pagina <a href="#/oggi">Oggi</a>, oppure aggiungi un annuncio a mano.</p>
+          </Empty>
+        ) : (
+          <Empty title="Nessun annuncio con questi filtri">
+            {filter === 'confirmed' && <p>Nessuna confermata è un risultato normale: controlla quelle da chiarire.</p>}
+            <button type="button" onClick={() => { setFilter('all'); setQ(''); }}>Mostra tutti gli annunci</button>
+          </Empty>
+        )}
+        {wide && list.length > 0 && <Preview o={picked} />}
+      </div>
+    </>
+  );
+}
+
+function Preview({ o }: { o: Opportunity | null }) {
+  const commands = useCommands();
+  if (!o) {
+    return (
+      <aside className="preview is-empty" aria-label="Anteprima">
+        <Icon name="list" size={28} />
+        <p>Scegli un annuncio per leggerlo qui, accanto all'elenco.</p>
+        <p className="hint"><kbd>j</kbd> e <kbd>k</kbd> scorrono l'elenco.</p>
+      </aside>
+    );
+  }
+  const a = o.assessment;
+  return (
+    <aside className="preview" aria-label="Anteprima">
+      <h2>{o.listing.title}</h2>
+      <p className="sub">{employerName(o)}, {placeName(o)}</p>
+      <div className="tags"><Mark group={a.group} /><span className="tag">Coerenza {a.score} su 100</span></div>
+      <div className="preview-actions">
+        {['annuncio-scheda', 'annuncio-apri', 'annuncio-salva', 'annuncio-inviata'].map((id) => commands.get(id) && <CommandButton key={id} c={commands.get(id)!} />)}
+      </div>
+      <dl className="facts">
+        <div><dt>RAL</dt><dd>{formatSalary(effectiveSalary(o))}</dd></div>
+        <div><dt>Lavoro</dt><dd>{workModeLabel(o)}</dd></div>
+        <div><dt>Andata e ritorno</dt><dd>{commuteShort(o)}</dd></div>
+      </dl>
+      <h3>Nel setaccio</h3>
+      <MeshPath o={o} />
+      {a.reasons.length > 0 && (
+        <>
+          <h3>{a.group === 'excluded' ? 'Perché è scartata' : 'Da chiarire'}</h3>
+          <ul>{a.reasons.map((r, i) => <li key={i}>{tidy(r)}</li>)}</ul>
+        </>
+      )}
+      {a.missing.length > 0 && <p><strong>Ti manca:</strong> {a.missing.join(', ')}</p>}
+      {a.matched.length > 0 && <p><strong>Citano competenze che hai:</strong> {a.matched.join(', ')}</p>}
+      <h3>Testo</h3>
+      <p className="excerpt">{o.listing.description || 'Testo non disponibile.'}</p>
+    </aside>
+  );
+}

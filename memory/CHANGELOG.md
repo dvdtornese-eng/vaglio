@@ -1,0 +1,11 @@
+# Modifiche
+
+## 0.1.0 (in lavorazione)
+
+- 2026-12-23 — Primo impianto: dominio, server PHP, interfaccia, skill.
+- 2026-12-23 — Documentazione, flussi CI, controllo di riservatezza.
+- 2026-12-23 — Corrette 23 regole trovate dalle prove; nuova interfaccia con barra a schede, setaccio e prova dei
+  criteri; prove nel browser; licenze dei caratteri nel pacchetto.
+- 2026-12-23 — Revisione di sicurezza: nomi di sito ambigui rifiutati (l'IP fissato si poteva aggirare), tentativi di
+  password contati in modo atomico, orologio che non si ferma per i criteri di una persona, campi degli annunci solo
+  testuali, certificato FTPS controllato (`FTP_CERTIFICATO=ignora` per spegnerlo), azione FTP fissata al commit.

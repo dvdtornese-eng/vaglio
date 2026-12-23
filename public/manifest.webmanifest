@@ -1,0 +1,1 @@
+{ "name": "Vaglio", "short_name": "Vaglio", "lang": "it", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#ffffff", "theme_color": "#0e5e66", "icons": [{ "src": "icona.svg", "sizes": "any", "type": "image/svg+xml" }] }
