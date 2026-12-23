@@ -172,7 +172,7 @@ function vg_esegui(): never
             if (!empty($d['verifiedNow'])) vg_q('UPDATE vg_annunci SET verifica_data = ? WHERE id = ? AND utente_id = ?', [vg_ora(), $id, $u]);
             vg_json(['ok' => true]);
         case 'percorsi':
-            vg_q('UPDATE vg_annunci SET percorsi = ? WHERE id = ? AND utente_id = ?', [vg_enc($d['routes'] ?? null), $id, $u]);
+            vg_salva_percorsi($u, $id, $d['routes'] ?? null);
             vg_json(['ok' => true]);
         case 'annuncio-togli':
             vg_q('DELETE FROM vg_annunci WHERE id = ? AND utente_id = ?', [$id, $u]);
@@ -198,16 +198,7 @@ function vg_esegui(): never
             vg_json(['ok' => true, 'itineraries' => vg_percorso($u, $d)]);
 
         case 'report-salva':
-            $report = $d['report'] ?? null;
-            $data = (string) ($report['localDate'] ?? '');
-            if (!preg_match('/^\d{4}-\d\d-\d\d$/', $data)) vg_errore('Report non valido.');
-            $db = vg_db();
-            $db->exec('BEGIN IMMEDIATE');
-            $v = 1 + (int) vg_uno('SELECT COALESCE(MAX(versione), 0) AS v FROM vg_report WHERE utente_id = ? AND data_locale = ?', [$u, $data])['v'];
-            vg_q('INSERT INTO vg_report (utente_id, data_locale, versione, creato, json) VALUES (?,?,?,?,?)', [$u, $data, $v, vg_ora(), vg_enc($report)]);
-            foreach (array_slice((array) ($d['ids'] ?? []), 0, 500) as $n) vg_q('UPDATE vg_annunci SET segnalato = ?, precedente = NULL WHERE id = ? AND utente_id = ?', [vg_ora(), (int) $n, $u]);
-            $db->exec('COMMIT');
-            vg_json(['ok' => true, 'version' => $v]);
+            vg_json(['ok' => true, 'version' => vg_salva_report($u, $d['report'] ?? null, (array) ($d['ids'] ?? []))]);
 
         case 'cancella-tutto':
             if (($d['confirm'] ?? '') !== 'CANCELLA') vg_errore('Scrivi CANCELLA per confermare.');

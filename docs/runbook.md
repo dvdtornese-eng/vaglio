@@ -71,24 +71,26 @@ Lo schema del database non ha migrazioni: prima di una modifica alle tabelle, ag
 
 ## Porta dell'orologio nel sito ospite
 
-Va nel repository del sito, come `api/vaglio-orologio.php` (percorsi secondo lo schema di tornil.it):
+Va nel repository del sito, come `api/vaglio-orologio.php` (percorsi secondo lo schema di tornil.it). Metodo, chiave e
+azioni stanno nell'app: la porta del sito carica il nucleo e richiama `vg_porta()`.
 
 ```php
 <?php
 declare(strict_types=1);
 require dirname(__DIR__) . '/_privato/nucleo.php';
 require TORNIL_PRIVATO . '/apps/vaglio/lib/orologio.php';
-
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
-if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !vg_chiave_orologio_valida((string) ($_SERVER['HTTP_X_VAGLIO_CHIAVE'] ?? ''))) {
-    http_response_code(403);
-    echo '{"ok":false}';
-    exit;
-}
-set_time_limit(60);
-echo json_encode(vg_orologio_passo());
+vg_porta();
 ```
 
 Poi la variabile `VAGLIO_OROLOGIO_URL` è `https://<sito>/api/vaglio-orologio.php`. La porta risponde solo dopo la
 prima pubblicazione di Vaglio. La logica è stata provata in locale; **non sul sito**.
+
+## Report a browser chiuso
+
+Spento di partenza; ogni persona lo accende in Criteri, scheda Ricerca. Il giro di `orologio.yml` raccoglie gli annunci,
+poi `scripts/report.ts` chiede alla porta i dati di chi lo ha acceso, calcola tragitti e report con le stesse regole
+del browser e li rimanda. I dati passano dalla macchina di GitHub e non vengono conservati; nei registri vanno solo
+conteggi. La porta li dà soltanto finché il report di quel giro manca, al massimo per sei ore.
+
+Limiti: GitHub può ritardare i lanci programmati, e nei repository pubblici li sospende dopo 60 giorni senza attività.
+In locale: `VAGLIO_OROLOGIO_URL=http://127.0.0.1:<porta>/orologio` con `node scripts/report.ts`.

@@ -1,4 +1,5 @@
 // Il setaccio: a quale maglia si ferma ogni annuncio. Legge solo gli esiti già decisi dalle regole in src/domain.
+import { blockers } from '../domain/model.ts';
 import { effectiveEmployer, effectiveSalary } from '../domain/assess.ts';
 import type { Settings } from '../domain/settings.ts';
 import { SENT_STATUSES, type Gate, type Opportunity } from '../domain/types.ts';
@@ -24,9 +25,7 @@ export const MESHES = [
 export type MeshId = (typeof MESHES)[number]['id'];
 export type BinId = MeshId | 'confermate' | 'chiarire';
 
-/** I criteri che da soli fermano l'annuncio. */
-export const blockers = (o: Opportunity): Gate[] => o.assessment.gates.filter((g) =>
-  ((g.id === 'vacancy' || g.id === 'open') && g.state === 'fail') || (g.state !== 'pass' && g.action === 'exclude'));
+export { blockers };
 
 const meshOf = (g: Gate): MeshId => MESHES.find((m) => (m.gates as readonly string[]).includes(g.id))?.id ?? 'altro';
 

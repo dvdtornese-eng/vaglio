@@ -5,7 +5,7 @@ import { diffOpportunity, findPossibleDuplicate } from './dedupe.ts';
 import { extract } from './extract.ts';
 import { normalizeEmployer } from './employer.ts';
 import { fold } from './text.ts';
-import { SENT_STATUSES, type ApplicationEvent, type CommuteCheck, type Itinerary, type Listing, type Opportunity, type Overrides, type Verification } from './types.ts';
+import { SENT_STATUSES, type ApplicationEvent, type CommuteCheck, type Itinerary, type Listing, type Opportunity, type Overrides, type Verification, type Gate } from './types.ts';
 
 export interface RouteData {
   key: string;
@@ -75,3 +75,8 @@ export function evaluate(items: StoredItem[], settings: Settings, settingsVersio
   }
   return out;
 }
+
+/** I criteri che da soli fermano l'annuncio. */
+export const blockers = (o: Opportunity): Gate[] => o.assessment.gates.filter((g) =>
+  ((g.id === 'vacancy' || g.id === 'open') && g.state === 'fail') || (g.state !== 'pass' && g.action === 'exclude'));
+

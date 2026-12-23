@@ -88,6 +88,7 @@ const FIELDS = {
   'schedule.leadMinutes': ['ricerca', 'Minuti di anticipo'],
   'schedule.weekdays': ['ricerca', 'Giorni della ricerca'],
   'schedule.timezone': ['ricerca', 'Fuso orario'],
+  'schedule.serverReport': ['ricerca', 'Report pronto anche a browser chiuso'],
   'verification.ttlHours': ['ricerca', 'Per quante ore vale una verifica'],
   'search.dailyTarget': ['ricerca', 'Quante offerte vuoi nel report'],
   'search.includeClarification': ['ricerca', 'Offerte da chiarire nel report'],
@@ -521,6 +522,8 @@ function Ricerca({ s, put }: Edit) {
           <datalist id="fusi-orari">{TIMEZONES.map((t) => <option key={t} value={t} />)}</datalist>
         </div>
         <Checks legend={L('schedule.weekdays')} options={WEEKDAY_OPTIONS} value={p.weekdays} onChange={(weekdays) => put('schedule', { weekdays })} />
+        <Check label={L('schedule.serverReport')} checked={p.serverReport} onChange={(serverReport) => put('schedule', { serverReport })} />
+        <p className="sub">Se lo accendi, alle ore scelte GitHub riceve criteri, annunci e candidature, calcola il report e lo rimanda al sito senza conservarli. Spento, il report si prepara quando apri Vaglio.</p>
         {p.enabled && p.weekdays.length === 0 && <p className="hint">Senza giorni scelti la ricerca automatica non parte mai.</p>}
       </Panel>
       <Panel title="Report e verifiche">

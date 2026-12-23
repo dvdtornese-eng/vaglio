@@ -115,6 +115,8 @@ export const settingsSchema = z.object({
     leadMinutes: z.number().int().min(0).max(180).default(30),
     weekdays: z.array(weekday).default([...WEEKDAYS]),
     timezone: timezone.default('Europe/Rome'),
+    /** Report scritto anche a browser chiuso: il calcolo gira su GitHub, quindi i dati ci passano. Spento di partenza. */
+    serverReport: z.boolean().default(false),
   }).prefault({}),
   integrations: z.object({
     /** Contatto inviato ai servizi pubblici di trasporto, richiesto dalle loro regole (URL o email). */

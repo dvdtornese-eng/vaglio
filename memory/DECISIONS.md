@@ -5,3 +5,8 @@
 - 2026-12-23 — Nessun dato personale nel repository; criteri come impostazioni con default neutri.
 - 2026-12-23 — Nessun modello di IA a runtime.
 - 2026-12-23 — Pubblicazione solo con la variabile `VAGLIO_PUBBLICA=si`.
+
+## 2026-12-23: report a browser chiuso calcolato su GitHub
+
+L'hosting non ha Node: il calcolo gira in `orologio.yml` con le regole di `src/domain`, solo per chi lo accende.
+Scartato: riscrivere le regole in PHP (due verità). Costo: i dati di chi lo accende passano da GitHub.

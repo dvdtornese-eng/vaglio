@@ -1,5 +1,6 @@
 // API PHP vera su un server locale usa-e-getta; le uscite verso Internet sono finte (VAGLIO_PROVA_RETE).
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { connect, createServer } from 'node:net';
@@ -400,4 +401,47 @@ describe('vg_destinazione (SSRF)', () => {
     const urls = ['http://93.184.216.34/a', 'https://93.184.216.34:443/b'];
     expect(await probe(urls)).toEqual(Object.fromEntries(urls.map((u) => [u, 'ammesso'])));
   });
+});
+
+describe('report a browser chiuso', () => {
+  const KEY = createHash('sha256').update('prova').digest('hex');
+  const script = (url: string, key = KEY) => run('node', ['scripts/report.ts'], { cwd: ROOT, env: { ...cleanEnv(), VAGLIO_OROLOGIO_URL: url, ['VAGLIO_OROLOGIO_CHIAVE']: key } });
+
+  async function prepara(serverReport: boolean) {
+    const data = temp('dati');
+    const net = fixtures();
+    const port = await startServer({ VAGLIO_AUTONOMO: '1', VAGLIO_DATI: data, VAGLIO_PROVA_RETE: net, VAGLIO_OROLOGIO_IMPRONTA: createHash('sha256').update(KEY).digest('hex') });
+    const client = await new Client(port).enter('configura');
+    const state = await client.state();
+    const schedule = { enabled: true, time: '00:00', leadMinutes: 0, timezone: 'UTC', serverReport };
+    await client.ok('criteri', { version: state.settingsVersion, settings: { ...CRITERIA, schedule } });
+    await client.ok('importa-testo', { title: 'Supply Chain Manager', employer: 'Ditta Inventata', location: 'Borgo Esempio', url: '', description: 'Supply chain manager. 3 giorni in ufficio. RAL 45.000.', note: '' });
+    await client.ok('fonte', { kind: 'greenhouse', token: 'zorblat', name: 'Zorblat' });
+    const door = `http://127.0.0.1:${port}/orologio`;
+    const call = async (body: object, key = KEY) => {
+      const r = await fetch(door, { method: 'POST', headers: { 'X-Vaglio-Chiave': key }, body: JSON.stringify(body) });
+      return { status: r.status, json: await r.json() as Record<string, any> };
+    };
+    for (let i = 0; i < 10 && (await call({})).json.continua; i++);
+    return { client, door, call };
+  }
+
+  it('scrive il report una volta sola, con le regole dell\'app', async () => {
+    const a = await prepara(true);
+    expect((await a.call({ azione: 'lavoro' })).json.persone).toHaveLength(1);
+    const out = await script(a.door);
+    expect(out.stdout).toContain('Report scritti: 1.');
+    expect(out.stdout).not.toContain('Ditta Inventata');
+    expect((await a.client.state()).reports).toHaveLength(1);
+    expect((await a.call({ azione: 'lavoro' })).json.persone).toHaveLength(0);
+    expect((await a.call({ azione: 'report-salva', u: 1, report: { localDate: '2026-01-01' }, ids: [] })).status).toBe(409);
+  }, 40_000);
+
+  it('spento nei criteri non esce nessun dato, e senza chiave la porta è chiusa', async () => {
+    const a = await prepara(false);
+    expect((await a.call({ azione: 'lavoro' })).json.persone).toHaveLength(0);
+    expect((await a.call({ azione: 'percorsi', u: 1, id: 1 })).status).toBe(409);
+    expect((await a.call({ azione: 'lavoro' }, 'x'.repeat(40))).status).toBe(403);
+    expect((await a.client.state()).reports).toHaveLength(0);
+  }, 40_000);
 });

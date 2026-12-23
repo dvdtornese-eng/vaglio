@@ -88,3 +88,24 @@ function vg_stato(int $u): array
             'finishedAt' => $giro['finito'], 'results' => vg_dec($giro['esiti']) ?? [], 'pending' => count(vg_dec($giro['coda']) ?? [])],
     ];
 }
+
+/** I tragitti calcolati per un annuncio: li scrivono il browser e il calcolo pianificato. */
+function vg_salva_percorsi(int $u, int $id, mixed $percorsi): void
+{
+    vg_q('UPDATE vg_annunci SET percorsi = ? WHERE id = ? AND utente_id = ?', [vg_enc($percorsi), $id, $u]);
+}
+
+/** Salva il report del giorno e segna gli annunci come già segnalati. Restituisce la versione. */
+function vg_salva_report(int $u, mixed $report, array $ids): int
+{
+    $data = is_array($report) ? (string) ($report['localDate'] ?? '') : '';
+    if (!preg_match('/^\d{4}-\d\d-\d\d$/', $data)) vg_errore('Report non valido.');
+    $db = vg_db();
+    $db->exec('BEGIN IMMEDIATE');
+    $v = 1 + (int) vg_uno('SELECT COALESCE(MAX(versione), 0) AS v FROM vg_report WHERE utente_id = ? AND data_locale = ?', [$u, $data])['v'];
+    vg_q('INSERT INTO vg_report (utente_id, data_locale, versione, creato, json) VALUES (?,?,?,?,?)', [$u, $data, $v, vg_ora(), vg_enc($report)]);
+    foreach (array_slice($ids, 0, 500) as $n) vg_q('UPDATE vg_annunci SET segnalato = ?, precedente = NULL WHERE id = ? AND utente_id = ?', [vg_ora(), (int) $n, $u]);
+    $db->exec('COMMIT');
+    return $v;
+}
+
