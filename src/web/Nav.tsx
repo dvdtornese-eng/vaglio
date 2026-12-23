@@ -1,6 +1,8 @@
 // Navigazione tra le pagine. Su schermi larghi è la colonna a sinistra, sul telefono la barra in basso,
 // con «Comandi» al centro al posto del nastro: stesse schede e stessi comandi, i menu diventano file di tasti.
 import { useEffect, useState } from 'react';
+import { BarGrip } from './Bars.tsx';
+import { useDevice } from './bars.ts';
 import { MAX_QUICK, PAGES, quickChoices, quickCommands, ribbonTabs, toggleQuick, useCommands, type Command, type Group, type TabId } from './commands.ts';
 import { Dialog } from './Dialog.tsx';
 import { Icon } from './icons.tsx';
@@ -13,14 +15,16 @@ import { useUi } from './ui-state.tsx';
 
 export function Nav() {
   const ui = useUi();
+  const device = useDevice();
   const current = ui.page === 'annuncio' ? 'annunci' : ui.page;
   const link = (p: (typeof PAGES)[number]) => (
-    <a key={p.path} href={`#/${p.path}`} className={p.path === 'report' || p.path === 'fonti' ? 'wide-only' : undefined} aria-current={current === p.path ? 'page' : undefined}>
+    <a key={p.path} href={`#/${p.path}`} className={p.path === 'report' || p.path === 'fonti' ? 'wide-only' : undefined} aria-current={current === p.path ? 'page' : undefined} draggable={false}>
       <Icon name={p.icon} size={22} /><span>{p.label}</span>
     </a>
   );
   return (
-    <nav className="nav" aria-label="Sezioni">
+    <nav className="nav" aria-label="Sezioni" data-bar="sections">
+      {device === 'wide' && <BarGrip id="sections" />}
       {PAGES.slice(0, 2).map(link)}
       <button type="button" className="nav-commands" aria-haspopup="dialog" onClick={() => ui.open('sheet')}>
         <span className="nav-orb"><Icon name="command" size={22} /></span><span>Comandi</span>
@@ -36,7 +40,7 @@ export function TopBar() {
   const full = useCommands().get('schermo-intero')!;
   const parent = deep(ui) ? PAGES.find((p) => p.path === (ui.page === 'annuncio' ? 'annunci' : ui.page)) : undefined;
   return (
-    <header className="topbar">
+    <header className="topbar" data-bar="commands">
       {/* dalla schermata Home non c'è il tasto «indietro» del browser: dentro una scheda sta sempre in alto */}
       {parent
         ? <a className="brand topbar-back" href={`#/${parent.path}`}><Icon name="chevronLeft" size={24} />{parent.label}</a>
