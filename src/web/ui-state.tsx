@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { changePage } from './phone.ts';
 import type { BinId } from './sieve.ts';
 
-export type Dialog = null | 'palette' | 'help' | 'add' | 'delete' | 'sheet';
+export type Dialog = null | 'palette' | 'help' | 'add' | 'delete' | 'sheet' | 'gallery' | 'widget';
 
 export interface Ui {
   page: string;
@@ -16,6 +16,12 @@ export interface Ui {
   setTrialOpen(v: boolean): void;
   editing: boolean;
   setEditing(v: boolean): void;
+  /** Riquadro scelto sulla pagina Oggi: apre la scheda contestuale «Riquadro» nel nastro. */
+  widgetId: string | null;
+  /** Vista di cui si sta cambiando il nome, nella riga delle viste della pagina Oggi. */
+  renaming: string | null;
+  setRenaming(id: string | null): void;
+  selectWidget(id: string | null): void;
   collapsed: boolean;
   setCollapsed(v: boolean): void;
   singleKeys: boolean;
@@ -46,6 +52,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [dialog, open] = useState<Dialog>(null);
   const [trialOpen, setTrialOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [widgetId, selectWidget] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [collapsed, setCollapsedState] = useState(() => load('vaglio.barra-chiusa', false));
   const [singleKeys, setSingleKeysState] = useState(() => load('vaglio.tasti-singoli', true));
   const [bin, setBin] = useState<BinId | null>(null);
@@ -60,7 +68,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       const from = current, next = (current = read());
       changePage(from, next, () => {
         setRoute(next); setPicked(null); open(null);
-        if (next.page !== 'oggi') setEditing(false);
+        if (next.page !== 'oggi') { setEditing(false); selectWidget(null); setRenaming(null); }
         // sul telefono il foglio di prova coprirebbe le pagine che non giudicano annunci; la prova resta attiva
         if (!matchMedia('(min-width: 900px)').matches && !['oggi', 'annunci', 'annuncio'].includes(next.page)) setTrialOpen(false);
       }, browserAnimated);
@@ -78,7 +86,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     ...route,
     selectedId: route.page === 'annuncio' ? route.arg ?? null : picked,
     select: setPicked,
-    dialog, open, trialOpen, setTrialOpen, editing, setEditing, collapsed, setCollapsed, singleKeys, setSingleKeys, bin, setBin,
+    dialog, open, trialOpen, setTrialOpen, editing, setEditing, widgetId, selectWidget, renaming, setRenaming, collapsed, setCollapsed, singleKeys, setSingleKeys, bin, setBin,
     announce: setSaid, said,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

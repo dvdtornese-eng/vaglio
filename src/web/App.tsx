@@ -1,7 +1,7 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { useApp } from './store.tsx';
 import { go, useUi, UiProvider } from './ui-state.tsx';
-import { useCommands, PAGES } from './commands.ts';
+import { useCommands, viewCommand, PAGES } from './commands.ts';
 import { Ribbon } from './Ribbon.tsx';
 import { CommandSheet, ListingStrip, Nav, TopBar } from './Nav.tsx';
 import { Palette } from './Palette.tsx';
@@ -10,6 +10,7 @@ import { Toasts } from './Toasts.tsx';
 import { usePhone } from './phone.ts';
 import { TrialBar, TrialPanel } from './TrialPanel.tsx';
 import { Oggi } from './views/Oggi.tsx';
+import { Gallery, WidgetDialog } from './views/Gallery.tsx';
 import { Opportunita } from './views/Opportunita.tsx';
 import { Dettaglio } from './views/Dettaglio.tsx';
 import { Candidature } from './views/Candidature.tsx';
@@ -17,23 +18,37 @@ import { Reports } from './views/Reports.tsx';
 import { Criteri } from './views/Criteri.tsx';
 import { Fonti } from './views/Fonti.tsx';
 
-const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ['TEXTAREA', 'SELECT'].includes(el.tagName) || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes((el as HTMLInputElement).type)));
+const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || ['TEXTAREA', 'SELECT'].includes(el.tagName) || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'range'].includes((el as HTMLInputElement).type)));
+
+/** Finestre in cui Annulla e Ripeti restano utili: non quelle dove si sta compilando qualcosa. */
+const UNDO_DIALOGS = [null, 'sheet', 'gallery', 'widget'];
 
 function useShortcuts() {
+  const app = useApp();
   const ui = useUi();
   const commands = useCommands();
-  const latest = useRef({ ui, commands });
-  latest.current = { ui, commands };
+  const latest = useRef({ app, ui, commands });
+  latest.current = { app, ui, commands };
   useEffect(() => {
     let goAt = 0;
     const on = (e: KeyboardEvent) => {
-      const { ui, commands } = latest.current;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!ui.dialog || ui.dialog === 'palette') ui.open(ui.dialog ? null : 'palette'); return; }
+      const { app, ui, commands } = latest.current;
+      const run = (id: string) => { const c = commands.get(id); if (c && !c.off) { e.preventDefault(); c.run(); } };
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && key === 'k') { e.preventDefault(); if (!ui.dialog || ui.dialog === 'palette') ui.open(ui.dialog ? null : 'palette'); return; }
       if (e.ctrlKey && e.key === 'F1') { e.preventDefault(); ui.setCollapsed(!ui.collapsed); return; }
+      // Annulla e Ripeti; dentro un campo restano quelli del testo
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (key === 'z' || (key === 'y' && e.ctrlKey))) {
+        if (typing(e.target) || !UNDO_DIALOGS.includes(ui.dialog)) return;
+        e.preventDefault();
+        run(key === 'y' || e.shiftKey ? 'ripeti' : 'annulla');
+        return;
+      }
       if (e.defaultPrevented || ui.dialog || e.ctrlKey || e.metaKey || e.altKey) return;
+      // un menu aperto si prende i suoi tasti, Esc compreso
+      if (document.querySelector('[popover]:popover-open')) return;
       if (e.key === 'Escape') { if (ui.trialOpen) ui.setTrialOpen(false); return; }
       if (!ui.singleKeys || typing(e.target)) return;
-      const run = (id: string) => { const c = commands.get(id); if (c && !c.off) { e.preventDefault(); c.run(); } };
       if (goAt && Date.now() - goAt < 1500) {
         goAt = 0;
         const page = PAGES.find((p) => p.key === e.key);
@@ -42,6 +57,7 @@ function useShortcuts() {
       }
       if (e.key === 'g') { goAt = Date.now(); return; }
       if (e.key === '/') { e.preventDefault(); ui.open('palette'); }
+      else if (/^[1-9]$/.test(e.key)) { const view = app.prefs.views[Number(e.key) - 1]; if (view) run(viewCommand(view.id)); }
       else if (e.key === '?') run('aiuto');
       else if (e.key === 'p') run('prova');
       else if (e.key === 'n') run('aggiungi');
@@ -52,20 +68,32 @@ function useShortcuts() {
   }, []);
 }
 
+/** L'aspetto scelto passa alla radice della pagina: le regole stanno in themes.css. */
+function useAppearance() {
+  const { prefs } = useApp();
+  useLayoutEffect(() => {
+    const d = document.documentElement;
+    d.dataset.theme = prefs.theme;
+    d.dataset.accent = prefs.accent;
+    d.dataset.background = prefs.background;
+    d.dataset.density = prefs.density;
+    d.dataset.text = prefs.textSize;
+    d.dataset.corners = prefs.corners;
+    d.dataset.ribbon = prefs.ribbon;
+    // con la CSP gli stili si toccano solo da qui, proprietà per proprietà
+    d.style.setProperty('--hue', String(prefs.hue));
+  }, [prefs]);
+}
+
 function Frame() {
   const app = useApp();
   const ui = useUi();
   useShortcuts();
-  useEffect(() => {
-    const d = document.documentElement;
-    d.dataset.theme = app.prefs.theme;
-    d.dataset.accent = app.prefs.accent;
-    d.dataset.density = app.prefs.density;
-  }, [app.prefs]);
+  useAppearance();
   usePhone(app, `${PAGES.find((p) => p.path === (ui.page === 'annuncio' ? 'annunci' : ui.page))!.label} · Vaglio`);
 
   const views: Record<string, ReactNode> = {
-    oggi: <Oggi />, annunci: <Opportunita />, annuncio: <Dettaglio id={ui.arg ?? ''} />, candidature: <Candidature />,
+    oggi: <Oggi />, annunci: <Opportunita />, annuncio: <Dettaglio id={ui.arg ?? ''} />, candidature: <Candidature id={ui.arg} />,
     report: <Reports id={ui.arg} />, criteri: <Criteri section={ui.arg} />, fonti: <Fonti />,
   };
   const strip = ui.page === 'annuncio' && app.opportunities.some((o) => o.id === ui.arg);
@@ -94,6 +122,8 @@ function Frame() {
       {ui.dialog === 'add' && <AddDialog />}
       {ui.dialog === 'delete' && <DeleteDialog />}
       {ui.dialog === 'sheet' && <CommandSheet />}
+      {ui.dialog === 'gallery' && <Gallery />}
+      {ui.dialog === 'widget' && <WidgetDialog />}
     </div>
   );
 }

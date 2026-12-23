@@ -34,6 +34,11 @@ button, .button, .nav a, .lrow-actions a { -webkit-touch-callout: none; }
   input[type='range']::-webkit-slider-thumb { width: 30px; height: 30px; margin-top: -12px; }
   .lrow-actions { gap: 6px; }
   .brand { min-height: 44px; }
+  .widget-tools .icon-button { min-width: 44px; min-height: 44px; }
+  .editbar select, .view-rename input, .view-edit { min-height: 44px; }
+  .w-chip, .button.small, .w-apps select { min-height: 44px; }
+  .w-apps select { font-size: max(16px, 1em); }
+  .w-apps a { display: inline-block; padding-block: 8px; }
 }
 
 /* ---------- gesti ---------- */
@@ -101,7 +106,8 @@ body::before { content: ''; position: fixed; z-index: 30; inset: 0 0 auto 0; hei
 @media (max-width: 899px) {
   .nav { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
   .strip { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
-  .nav a, .nav button { font-size: 0.72rem; }
+  /* il tetto in px: con il testo «enorme» le etichette devono ancora starci */
+  .nav a, .nav button { font-size: min(0.72rem, 12px); }
 }
 @media (min-width: 900px) {
   .content { padding-left: max(28px, env(safe-area-inset-left)); padding-right: max(28px, env(safe-area-inset-right)); }
@@ -111,7 +117,7 @@ body::before { content: ''; position: fixed; z-index: 30; inset: 0 0 auto 0; hei
 /* ---------- schermi molto stretti ---------- */
 @media (max-width: 374px) {
   .head-actions { flex-wrap: wrap; }
-  .nav a, .nav button { font-size: 0.66rem; letter-spacing: -0.01em; }
+  .nav a, .nav button { font-size: min(0.66rem, 11px); letter-spacing: -0.01em; }
 }
 
 /* ---------- telefono coricato: l'altezza è poca, le barre si fanno da parte ---------- */

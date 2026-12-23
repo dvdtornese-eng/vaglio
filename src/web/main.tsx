@@ -3,11 +3,16 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/bricolage-grotesque/standard.css';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import './styles.css';
-import './phone.css';
+import './themes.css';
+import './ribbon.css';
+import './dashboard.css';
+import './widgets/widgets.css';
 import { httpBackend, type Backend, type ServerState } from './backend.ts';
 import { demoBackend } from './demo.ts';
 import { AppProvider } from './store.tsx';
 import { Shell } from './App.tsx';
+// per ultimo: corregge per il dito e lo schermo piccolo quello che viene prima
+import './phone.css';
 
 const demo = new URLSearchParams(location.search).has('demo');
 

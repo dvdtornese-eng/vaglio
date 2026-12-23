@@ -9,7 +9,7 @@ import { employerName } from './sieve.ts';
 import { useApp } from './store.tsx';
 import { go, useUi } from './ui-state.tsx';
 
-interface Item { key: string; label: string; detail: string; icon: IconName; off?: string; run(): void }
+interface Item { key: string; label: string; detail: string; words?: string; icon: IconName; off?: string; run(): void }
 
 export function Palette() {
   const app = useApp();
@@ -21,7 +21,7 @@ export function Palette() {
   const needle = fold(q.trim());
   const match = (text: string) => needle.split(/\s+/).every((w) => fold(text).includes(w));
   const cmds: Item[] = [...commands.values()].map((c) => ({
-    key: c.id, label: c.long ?? c.label, detail: c.off ?? c.keys ?? (c.pressed ? 'attivo' : ''), icon: c.icon, off: c.off,
+    key: c.id, label: c.long ?? c.label, words: c.tags ?? '', detail: c.off ?? (c.pressed ? 'attivo' : c.keys ?? ''), icon: c.icon, off: c.off,
     run: () => { ui.open(null); c.run(); },
   }));
   const listings: Item[] = app.opportunities.map((o) => ({
@@ -34,7 +34,8 @@ export function Palette() {
   const sections: { title: string; items: Item[] }[] = (needle
     ? [
       { title: 'Annunci', items: listings.filter((i) => match(`${i.label} ${i.detail}`)).slice(0, 8) },
-      { title: 'Comandi', items: rest.filter((i) => match(i.label)).slice(0, 12) },
+      // prima quelli che lo dicono nel nome, poi quelli trovati per parole vicine
+      { title: 'Comandi', items: [...rest.filter((i) => match(i.label)), ...rest.filter((i) => !match(i.label) && match(`${i.label} ${i.words}`))].slice(0, 30) },
       { title: 'Pagine', items: pages.filter((i) => match(i.label)) },
     ]
     : [{ title: 'Comandi', items: starters }, { title: 'Pagine', items: pages }, { title: 'Annunci', items: listings.slice(0, 4) }]

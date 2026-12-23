@@ -80,12 +80,18 @@ export function DeleteDialog() {
 
 const KEYS: [string[], string][] = [
   [['Ctrl', 'K'], 'Cerca comandi, pagine e annunci (su Mac: ⌘ K)'],
+  [['Ctrl', 'Z'], 'Annulla l’ultima modifica a pagina e aspetto (su Mac: ⌘ Z)'],
+  [['Ctrl', 'Y'], 'Ripeti (anche Ctrl Maiusc Z)'],
   [['Ctrl', 'F1'], 'Apri o riduci la barra dei comandi'],
-  [['Esc'], 'Chiudi la finestra o il pannello'],
+  [['Maiusc', 'F10'], 'Su un comando della barra: fissalo nella barra rapida (o tasto destro)'],
+  [['←', '→'], 'Spostati tra i comandi della barra e tra le schede'],
+  [['↓'], 'Apri il menu del comando scelto'],
+  [['Esc'], 'Chiudi il menu, la finestra o il pannello'],
 ];
 const SINGLE: [string[], string][] = [
   [['/'], 'Cerca'],
   [['?'], 'Mostra queste scorciatoie'],
+  [['1', '9'], 'Apri la vista con quel numero (da 1 a 9)'],
   [['p'], 'Prova i criteri'],
   [['n'], 'Aggiungi un annuncio'],
   [['s'], 'Cerca adesso nelle fonti'],

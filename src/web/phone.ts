@@ -17,7 +17,7 @@ export interface Route { page: string; arg: string | undefined }
 const ORDER = ['oggi', 'annunci', 'candidature', 'report', 'criteri', 'fonti'];
 const LISTS = ['oggi', 'annunci', 'candidature', 'report'];
 const key = (r: Route) => `${r.page}/${r.arg ?? ''}`;
-const deep = (r: Route) => r.page === 'annuncio' || (r.page === 'report' && !!r.arg);
+const deep = (r: Route) => r.page === 'annuncio' || ((r.page === 'report' || r.page === 'candidature') && !!r.arg);
 const places = new Map<string, number>();
 
 /** Cambia pagina ricordando dove eri negli elenchi; sul telefono la nuova entra scorrendo. */
@@ -126,7 +126,7 @@ function swipes(): () => void {
     const found = target.closest<HTMLElement>('.lrow, .toast:not(.is-busy)');
     const x = e.touches[0]!.clientX;
     // i bordi dello schermo restano al gesto «indietro» del telefono
-    if (!found || e.touches.length !== 1 || x < 24 || x > innerWidth - 24) return;
+    if (!found || found.closest('.widget.editing') || e.touches.length !== 1 || x < 24 || x > innerWidth - 24) return;
     item = found; from = { x, y: e.touches[0]!.clientY }; dx = 0; on = false; button = null;
   };
   const move = (e: TouchEvent) => {
@@ -189,7 +189,7 @@ function pullToRefresh(refresh: () => Promise<void>): () => void {
   const start = (e: TouchEvent) => {
     from = null; dy = 0;
     const target = e.target as HTMLElement;
-    if (loading || window.scrollY > 0 || e.touches.length !== 1 || target.closest(`dialog, .trial, .handle, ${TEXT_FIELD}`)) return;
+    if (loading || window.scrollY > 0 || e.touches.length !== 1 || target.closest(`dialog, [popover], .trial, .handle, .widget.editing, ${TEXT_FIELD}`)) return;
     for (let n: HTMLElement | null = target; n && n !== document.body; n = n.parentElement) if (n.scrollTop > 0) return;
     from = { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY };
   };
@@ -273,6 +273,12 @@ export function usePhone(app: App, title: string) {
   // la barra di stato del telefono prende il colore scelto
   useEffect(() => {
     const deepColor = getComputedStyle(root()).getPropertyValue('--deep').trim();
-    if (deepColor) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', deepColor);
+    // il «mio colore» è scritto in oklch: un punto disegnato lo traduce in un colore che ogni telefono capisce
+    const dot = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+    if (!deepColor || !dot) return;
+    dot.fillStyle = deepColor;
+    dot.fillRect(0, 0, 1, 1);
+    const hex = [...dot.getImageData(0, 0, 1, 1).data].slice(0, 3).map((n) => n.toString(16).padStart(2, '0')).join('');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', `#${hex}`);
   }, [app.prefs]);
 }
