@@ -12,7 +12,8 @@ import { demoBackend } from './demo.ts';
 import { AppProvider } from './store.tsx';
 import { Shell } from './App.tsx';
 
-const demo = new URLSearchParams(location.search).has('demo');
+// Dal link pubblico del sito che la ospita (/p/…) il server non dà niente a nessuno: si mostra la demo, con dati inventati.
+const demo = new URLSearchParams(location.search).has('demo') || location.pathname.startsWith('/p/');
 
 function Root() {
   const [backend] = useState<Backend>(() => (demo ? demoBackend() : httpBackend()));
