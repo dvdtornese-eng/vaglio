@@ -103,3 +103,30 @@ test('la barra laterale resta visibile quando si scorre', async ({ page }, info)
   await page.evaluate(() => window.scrollTo(0, 700));
   await expect(page.locator('.nav a').first()).toBeInViewport();
 });
+
+test('criteri del tragitto: orari per giorno senza doppioni, leggibile e accessibile', async ({ page }) => {
+  const errori = await apri(page, '#/criteri/tragitto');
+  const aggiungi = page.getByRole('button', { name: 'Aggiungi un giorno' });
+  await aggiungi.click();
+  await aggiungi.click();
+  const giorni = page.locator('.day-row select');
+  await expect(giorni).toHaveCount(2);
+  const primo = await giorni.nth(0).inputValue();
+  expect(await giorni.nth(1).inputValue()).not.toBe(primo);
+  await expect(giorni.nth(1).locator(`option[value="${primo}"]`)).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Frecce e Intercity' })).not.toBeChecked();
+  await page.locator('details.fine summary').click();
+  await nessunoScorrimento(page);
+  await axe(page);
+  expect(errori).toEqual([]);
+});
+
+test('tabella degli orari: scorre di lato senza spezzare le parole', async ({ page }) => {
+  await apri(page, '#/annuncio/1');
+  const cella = page.locator('table.times').getByRole('cell', { name: 'Andata', exact: true }).first();
+  await expect(cella).toBeVisible();
+  // schiacciata, la colonna diventa larga quanto una lettera
+  expect((await cella.boundingBox())!.width).toBeGreaterThan(45);
+  await nessunoScorrimento(page);
+  await axe(page);
+});

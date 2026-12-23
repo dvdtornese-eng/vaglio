@@ -33,13 +33,14 @@ Risposte JSON `{"ok":true,…}` oppure `{"ok":false,"errore":"…"}`. Le scrittu
 | POST | `percorsi` | `id`, `routes` |
 | POST | `candidatura` | `employer`, `status`, `title?`, `date?`, `note?`, `opportunityId?` |
 | POST | `candidatura-togli` | `id` |
+| POST | `luoghi` | `q` (almeno 3 caratteri) → `places` (`label`, `name`, `lat`, `lon`, `precision`; `zona` = solo città o quartiere) |
+| POST | `percorso` | `fromLat`, `fromLon`, `toLat`, `toLon`, `time`, `arriveBy`, `modes`, `walkSpeed`, `maxWalkLegMinutes`, `minTransferMinutes` → `itineraries` |
+| POST | `gestori` | `lat`, `lon`, `time` → `operators` (chi passa entro 800 m da quell'ora; serve a capire se mancano orari) |
 | POST | `seguito` | `key` (`annuncio:N`, `nome:datore\|ruolo`, `evento:N`), `data` (oggetto o `null` per cancellare), `old?` (chiavi da riassorbire) |
-| POST | `luoghi` | `q` (almeno 3 caratteri) → `places` |
-| POST | `percorso` | `fromLat`, `fromLon`, `toLat`, `toLon`, `time`, `arriveBy`, `modes` → `itineraries` |
 | POST | `report-salva` | `report`, `ids` |
 | POST | `cancella-tutto` | `confirm: "CANCELLA"` (la password resta) |
 
-Limiti: 80 fonti e 3.000 annunci per persona; 150 richieste di percorso al giorno, in cache 3 giorni; 30 annunci a mano
+Limiti: 80 fonti e 3.000 annunci per persona; 400 richieste ai trasporti al giorno, in cache 3 giorni; 30 annunci a mano
 ricontrollati per giro; con SmartRecruiters 40 dettagli per fonte a passo.
 
 ## Tabelle (SQLite)

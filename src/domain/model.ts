@@ -5,13 +5,13 @@ import { diffOpportunity, findPossibleDuplicate } from './dedupe.ts';
 import { extract } from './extract.ts';
 import { normalizeEmployer } from './employer.ts';
 import { fold } from './text.ts';
-import { SENT_STATUSES, type ApplicationEvent, type CommuteCheck, type Itinerary, type Listing, type Opportunity, type Overrides, type Verification, type Gate } from './types.ts';
+import { SENT_STATUSES, type ApplicationEvent, type CommuteCheck, type Itinerary, type Listing, type Opportunity, type Overrides, type Verification, type Gate, type Destination as Office } from './types.ts';
 
 export interface RouteData {
   key: string;
-  destination: { label: string; lat: number; lon: number; precision: string };
+  destination: Office;
   fetchedAt: string;
-  days: { direction: 'outbound' | 'inbound'; date: string; itineraries: Itinerary[] }[];
+  days: { direction: 'outbound' | 'inbound'; date: string; itineraries: Itinerary[]; missing?: string[]; insteadOf?: string; partial?: boolean }[];
 }
 /** Ciò che il server conserva: fatti grezzi. Giudizi e punteggi si ricalcolano sempre dai criteri attuali. */
 export interface StoredItem {
@@ -42,15 +42,16 @@ export const destinationText = (item: Destination): string => {
 export const routeKey = (s: Settings, item: Destination): string => {
   const c = s.commute;
   const dest = item.overrides.officeLat != null ? `${item.overrides.officeLat},${item.overrides.officeLon}` : fold(destinationText(item));
-  return [c.originLat, c.originLon, dest, c.outbound.enabled, c.outbound.arriveBy, c.inbound.enabled, c.inbound.departAt, s.schedule.timezone,
-    c.days.join(''), c.samples, [...c.modes].sort().join(''), JSON.stringify(c.blackout)].join('|');
+  return ['v2', c.originLat, c.originLon, dest, c.outbound.enabled, c.outbound.arriveBy, c.outbound.flexMinutes, c.inbound.enabled, c.inbound.departAt, c.inbound.flexMinutes,
+    s.schedule.timezone, c.days.join(''), c.samples, JSON.stringify(c.dayTimes), c.officeExtraMinutes, c.walkSpeed, c.maxWalkLegMinutes, c.minTransferMinutes,
+    c.outsideCoverage, [...c.modes].sort().join(''), JSON.stringify(c.blackout)].join('|');
 };
 
 export function commuteOf(item: StoredItem, settings: Settings): CommuteCheck | null {
   const r = item.routes;
   const c = settings.commute;
   if (!c.enabled || !r || r.key !== routeKey(settings, item)) return null;
-  const checks = r.days.filter((d) => c[d.direction].enabled).map((d) => evaluateDirection(c, d.direction, d.date, d.itineraries, settings.schedule.timezone));
+  const checks = r.days.filter((d) => c[d.direction].enabled).map((d) => evaluateDirection(c, d.direction, d.date, d.itineraries, settings.schedule.timezone, d));
   return evaluateCommute(c, checks, r.destination, 'Transitous (orari programmati)', new Date(r.fetchedAt));
 }
 
