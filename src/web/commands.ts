@@ -12,6 +12,7 @@ import {
 import { barActions, sizeOf, useDevice } from './bars.ts';
 import { download } from './files.ts';
 import type { IconName } from './icons.tsx';
+import { siteCommands } from './site.ts';
 import { installed } from './phone.ts';
 import { setFullScreen, useFullScreen } from './screen.ts';
 import { useApp, type App } from './store.tsx';
@@ -240,6 +241,7 @@ export function useCommands(): Map<string, Command> {
     { id: 'prova-applica', label: 'Applica ai criteri', long: 'Applica la prova ai criteri', icon: 'apply', off: trialOff, run: () => { void app.applyTrialToCriteria(); } },
     { id: 'prova-annulla', label: 'Annulla prova', long: 'Annulla la prova dei criteri', icon: 'cross', off: trialOff, run: () => app.clearTrial() },
 
+    ...siteCommands(app),
     ...PAGES.map((p): Command => ({ id: `vai-${p.path}`, label: p.label, long: `Vai a ${p.label}`, icon: p.icon, keys: `g ${p.key}`, run: () => { ui.open(null); go(p.path); } })),
   ];
 
@@ -323,6 +325,7 @@ export function ribbonTabs(commands: Map<string, Command>): Tab[] {
       { label: 'Disposizione', items: [main('esporta-disposizione'), main('importa-disposizione')] },
       { label: 'I tuoi dati', items: [menu('dati', 'Esporta dati', 'download', [{ ids: ['esporta-criteri', 'esporta-tutto'] }])] },
       { label: 'Aiuto', items: [main('aiuto'), main('comandi'), cmd('tasti-singoli'), cmd('barra')] },
+      { label: 'Questa app', items: ['installa', 'sito', 'esci'].filter((id) => commands.has(id)).map(main) },
     ] },
     { id: 'home', label: 'Home', groups: [
       { label: 'Ricerca', items: [main('cerca'), main('aggiungi')] },

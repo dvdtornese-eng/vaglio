@@ -76,3 +76,12 @@ test('avvisa quando manca la connessione', async ({ page, context }) => {
   await context.setOffline(false);
   await expect(page.getByText('Sei senza connessione')).toHaveCount(0);
 });
+
+test('in File ci sono Installa ed Esci', async ({ page }, info) => {
+  test.skip(info.project.name !== 'computer', 'sul telefono stanno nel foglio Comandi');
+  await apri(page, 'oggi');
+  await page.getByRole('tab', { name: 'File' }).click();
+  await page.getByRole('button', { name: 'Installa app' }).click();
+  await expect(page.locator('.toast')).toContainText('Installa');
+  await expect(page.getByRole('button', { name: 'Esci', exact: true })).toHaveAttribute('aria-disabled', 'true');
+});

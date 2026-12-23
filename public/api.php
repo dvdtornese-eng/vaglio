@@ -80,7 +80,7 @@ function vg_esegui(): never
         if (session_status() === PHP_SESSION_ACTIVE) session_write_close();
         switch ($azione) {
             case 'stato':
-                vg_json(['ok' => true, 'authenticated' => true, 'standalone' => vg_autonomo(), 'csrf' => $csrf] + vg_stato($u));
+                vg_json(['ok' => true, 'authenticated' => true, 'standalone' => vg_autonomo(), 'confined' => vg_confinato(), 'csrf' => $csrf] + vg_stato($u));
             case 'report':
                 $r = vg_uno('SELECT json FROM vg_report WHERE id = ? AND utente_id = ?', [(int) ($_GET['id'] ?? 0), $u]) ?? vg_errore('Report non trovato.', 404);
                 vg_json(['ok' => true, 'report' => json_decode($r['json'])]);
