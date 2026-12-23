@@ -1,0 +1,61 @@
+# Consegna una tantum a un sito che usa gli stessi Secrets FTP. Il pacco arriva cifrato con una chiave creata qui
+# e buttata via a fine lavoro: nel repository e nei registri non compare niente di ciò che contiene.
+# Gira solo quando qualcuno con accesso in scrittura spinge il ramo consegna/tornil.
+name: Consegna
+
+on:
+  push:
+    branches: [consegna/tornil]
+
+permissions:
+  contents: write
+
+jobs:
+  consegna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Chiave usa e getta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -out privata.pem 2>/dev/null
+          openssl pkey -in privata.pem -pubout -out chiave.pem
+          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/consegna/chiave-$GITHUB_RUN_ID" -f sha="$GITHUB_SHA" >/dev/null
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/chiave.pem" -f message="chiave pubblica" -f branch="consegna/chiave-$GITHUB_RUN_ID" -f content="$(base64 -w0 chiave.pem)" >/dev/null
+
+      - name: Aspetta il pacco
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP"
+          prendi() { gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/$1?ref=consegna/pacco-$GITHUB_RUN_ID" > "$1" 2>/dev/null; }
+          for giro in $(seq 1 90); do
+            if prendi busta.bin && prendi pacco.bin; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::Il pacco non è arrivato."
+          exit 1
+
+      - name: Apri e carica
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_CARTELLA: ${{ vars.FTP_CARTELLA || secrets.FTP_CARTELLA || '/www.tornil.it/' }}
+        run: |
+          cd "$RUNNER_TEMP"
+          openssl pkeyutl -decrypt -inkey privata.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in busta.bin -out busta.txt
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass "file:busta.txt" -in pacco.bin -out pacco.tar.gz
+          [ "$(sha256sum pacco.tar.gz | cut -d' ' -f1)" = "$(sed -n 2p busta.txt)" ] || { echo "::error::Il pacco non è quello atteso."; exit 1; }
+          mkdir pacco && tar -xzf pacco.tar.gz -C pacco
+          cd pacco && node carica.mjs
+
+      - name: Pulisci
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/privata.pem" "$RUNNER_TEMP/busta.txt" "$RUNNER_TEMP/pacco" "$RUNNER_TEMP/pacco.tar.gz"
