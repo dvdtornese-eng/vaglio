@@ -18,7 +18,8 @@ function amount(raw: string, k: string | undefined): number {
 }
 
 const NUM = String.raw`(\d{1,3}(?:[.,]\d{3})+|\d{4,7}|\d{2,3}(?:[.,]\d)?)\s?(k\b)?`;
-const CUR = String.raw`(?:€|eur\b|euro\b)`;
+const CUR = String.raw`(?:€|\$|£|eur\b|euro\b|usd\b|gbp\b|chf\b)`;
+const ANNUAL = /\b(?:annu[aeio]\b|annual\w*|per year|per annum|a year|yearly)|all['’]anno|\/\s?(?:year|anno)\b/i;
 const SEP = String.raw`\s*(?:-|–|—|to|a|e|and|/)\s*`;
 const SALARY_CUE = String.raw`(?:\bral\b|retribuzione|stipendio|salary|compensation|pay range|annual base)`;
 
@@ -36,8 +37,8 @@ export function extractSalary(text: string): Fact<Salary> {
     { re: new RegExp(`${SALARY_CUE}[^\\n\\d]{0,40}?${CUR}?\\s?${NUM}\\s?${CUR}?${SEP}${CUR}?\\s?${NUM}`, 'i'), kind: 'range' },
     { re: new RegExp(`${CUR}\\s?${NUM}${SEP}${CUR}?\\s?${NUM}`, 'i'), kind: 'range' },
     { re: new RegExp(`${NUM}${SEP}${NUM}\\s?${CUR}`, 'i'), kind: 'range' },
-    { re: new RegExp(`${SALARY_CUE}[^\\n\\d]{0,30}?(?:fino a|up to|max(?:imum)?)\\s*${CUR}?\\s?${NUM}`, 'i'), kind: 'max' },
-    { re: new RegExp(`${SALARY_CUE}[^\\n\\d]{0,30}?(?:da|a partire da|from|starting at|min(?:imum)?)\\s*${CUR}?\\s?${NUM}`, 'i'), kind: 'min' },
+    { re: new RegExp(`${SALARY_CUE}[^\\n\\d]{0,30}?(?:fino a|up to|max(?:imum)?\\.?|massim[oa])\\s*${CUR}?\\s?${NUM}`, 'i'), kind: 'max' },
+    { re: new RegExp(`${SALARY_CUE}[^\\n\\d]{0,30}?(?:da|a partire da|from|starting at|min(?:imum|im[oa])?\\.?)\\s*${CUR}?\\s?${NUM}`, 'i'), kind: 'min' },
     { re: new RegExp(`${SALARY_CUE}[^\\n\\d]{0,20}?${CUR}?\\s?${NUM}`, 'i'), kind: 'one' },
   ];
   for (const { re, kind } of patterns) {
@@ -51,11 +52,12 @@ export function extractSalary(text: string): Fact<Salary> {
     // "14 mensilità" dice in quante rate è pagata una RAL; rende mensile solo una cifra troppo piccola per essere annua.
     const small = Math.max(a, b) < 10_000;
     const perMonth = /mensil(?:e|i|mente)\b|al mese|per month|monthly|\/\s?(mese|month)/i.test(context);
-    const monthly = small ? perMonth || /mensilit/i.test(context) : perMonth && !/\bral\b/i.test(m[0]);
+    const monthly = small ? perMonth || /mensilit/i.test(context) : perMonth && !/\bral\b/i.test(m[0]) && !ANNUAL.test(context);
     const floor = monthly ? 300 : 10_000;
     if (a < floor || b < floor || a > 2_000_000 || b > 2_000_000 || a > b) continue;
     if (kind === 'max') a = NaN;
-    if (kind === 'min') b = NaN;
+    // «30k+» è un minimo; «30k + bonus» no
+    if (kind === 'min' || (kind === 'one' && /^\+(?!\s*\w)/.test(text.slice(m.index! + m[0].length)))) b = NaN;
     const currency = /£|gbp/i.test(context) ? 'GBP' : /\$|usd/i.test(context) ? 'USD' : /chf/i.test(context) ? 'CHF' : 'EUR';
     return found({ min: Number.isNaN(a) ? null : a, max: Number.isNaN(b) ? null : b, currency, period: monthly ? 'month' : 'year' }, text, m);
   }
@@ -71,7 +73,7 @@ const HOME = String.raw`(?:(?:di |in |of )?(?:smart[ -]?working|remoto|lavoro da
 const toNum = (s: string): number => COUNT[s.toLowerCase()] ?? Number(s);
 
 // Un tetto, un minimo o un intervallo subito prima del numero: non è uno schema garantito.
-const BOUND = /\b(?:fino a|up to|massimo(?: di)?|max(?:imum)?(?: of)?\.?|almeno|at least|at most|minimo(?: di)?|minimum(?: of)?|no more than|non più di|circa)\s*$/i;
+const BOUND = /\b(?:fino a|up to|massimo(?: di)?|max(?:imum)?(?: of)?\.?|almeno|at least|at most|minimo(?: di)?|minimum(?: of)?|no more than|non più di|circa|primi|prime|first)\s*$/i;
 const RANGE = /(?:\d|\buno|\buna|\bdue|\btre|\bquattro|\bone|\btwo|\bthree|\bfour)\s*(?:[-–—/]|\bo\b|\ba\b|\bor\b|\bto\b)\s*$/i;
 const MONTHLY = /al mese|per month|monthly|mensil(?:e|i|mente)\b/i;
 
@@ -100,15 +102,19 @@ export function extractWorkMode(text: string, workplace: Listing['workplace']): 
   const remoteDays: Fact<number> = home && home.n <= 7 ? found(home.n, text, home.m, home.soft ? 'unknown' : 'confirmed') : none();
   // «non è un ruolo full remote» non dice che il ruolo è da remoto
   const affirmed = text.replace(/\b(?:non|not|no)\s+(?:(?:è|sarà|si tratta di|prevediamo|previsto|prevista|is|a|an|un|una|il|lavoro|ruolo|posizione|role|position|the)\s+){0,4}(?:full(?:y)?[- ]remote|100\s?% (?:da )?remot[oe])/gi, ' ');
-  const full = first(affirmed, [/\bfull[- ]remote\b/i, /\b100\s?% (?:da )?remot[oe]\b/i, /\b(?:completamente|totalmente|interamente) (?:da remoto|in smart ?working)\b/i, /\bfully remote\b/i]);
+  // lo stesso quando la negazione viene dopo: «full remote is not an option», «full remote non previsto»
+  const offered = affirmed.replace(/(?:full(?:y)?[- ]remote|100\s?% (?:da )?remot[oe])[^.\n]{0,20}?\b(?:not|non)\b[^.\n]{0,15}?(?:option|possible|available|offered|previsto|prevista|possibile|disponibile)/gi, ' ');
+  const full = first(offered, [/\bfull[- ]remote\b/i, /\b100\s?% (?:da )?remot[oe]\b/i, /\b(?:completamente|totalmente|interamente) (?:da remoto|in smart ?working)\b/i, /\bfully remote\b/i]);
   const onsite = first(text, [/\b(?:full|100\s?%) on[- ]?site\b/i, /\b(?:5|cinque) giorni (?:su 5 )?in (?:ufficio|sede|presenza)\b/i, /\bfully on[- ]?site\b/i, /\bno (?:smart ?working|remote)\b/i]);
   // "completamente in smart working" è remoto pieno: quelle parole non valgono anche come indizio di ibrido.
-  const rest = full ? affirmed.replace(full[0], ' ') : affirmed;
+  const rest = full ? offered.replace(full[0], ' ') : offered;
   const hybrid = /\b(ibrid[oa]|hybrid|smart ?working|lavoro agile)\b/i.test(rest) || workplace === 'hybrid';
 
   if (office || home) return { officeDays, remoteDays, workLabel: 'days_stated' };
   if (onsite) return { officeDays: found(5, text, onsite), remoteDays: found(0, text, onsite), workLabel: 'onsite' };
-  if (full && !hybrid) return { officeDays: found(0, affirmed, full), remoteDays: found(5, affirmed, full), workLabel: 'full_remote' };
+  // «lavorerai con un team full remote» parla dei colleghi: non conferma il tuo posto
+  const aboutTeam = full != null && /\bteam(?:\s+[\p{L}]+)?\s+$/iu.test(offered.slice(0, full.index));
+  if (full && !hybrid && !aboutTeam) return { officeDays: found(0, offered, full), remoteDays: found(5, offered, full), workLabel: 'full_remote' };
   if (hybrid) return { officeDays, remoteDays, workLabel: 'hybrid' };
   if (workplace === 'remote') return { officeDays: { value: 0, state: 'confirmed', excerpt: 'La fonte indica: remoto' }, remoteDays, workLabel: 'full_remote' };
   if (workplace === 'onsite') return { officeDays: { value: 5, state: 'inferred', excerpt: 'La fonte indica: in sede' }, remoteDays, workLabel: 'onsite' };

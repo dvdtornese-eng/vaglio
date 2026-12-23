@@ -19,6 +19,21 @@ describe('una cifra che non è la retribuzione', () => {
   });
 });
 
+describe('la cifra e il periodo giusti', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['Bonus €10.000 - €15.000 on top of base salary of €60,000', { min: 60_000, max: 60_000 }],
+    ['RAL 32.000. Gestirai budget da €50.000 a €80.000', { min: 32_000, max: 32_000 }],
+    ['Salary: $90,000 - $110,000', { min: 90_000, max: 110_000, currency: 'USD' }],
+    ['Salary: £30,000 - £35,000', { min: 30_000, max: 35_000, currency: 'GBP' }],
+    ['Salary: €50,000 per year, plus monthly team lunches', { min: 50_000, period: 'year' }],
+    ['40.000 - 45.000 € annui, erogata mensilmente', { min: 40_000, max: 45_000, period: 'year' }],
+    ['RAL 30k+', { min: 30_000, max: null }],
+    ['RAL minima 30.000', { min: 30_000, max: null }],
+    ['RAL massima 38.000', { min: null, max: 38_000 }],
+    ['RAL 30k + bonus', { min: 30_000, max: 30_000 }],
+  ])('%s', (text, expected) => expect(extractSalary(text).value).toMatchObject(expected));
+});
+
 describe('giorni in ufficio', () => {
   it('due numeri diversi non ne confermano nessuno', () => {
     const w = extractWorkMode('Il primo mese 5 giorni in ufficio, poi 3 giorni in ufficio e 2 da remoto.', null);
@@ -30,8 +45,14 @@ describe('giorni in ufficio', () => {
     expect(w.officeDays).toMatchObject({ state: 'confirmed', value: 3 });
   });
 
-  it.each(['Not a fully remote role.', 'Non è un ruolo full remote.'])('negazione: %s', (text) => {
+  it.each(['Not a fully remote role.', 'Non è un ruolo full remote.', 'No full remote', 'Full remote is not an option', 'Lavorerai con un team fully remote'])('negazione: %s', (text) => {
     expect(extractWorkMode(text, null).officeDays.value).toBeNull();
+  });
+});
+
+describe('giorni che non sono lo schema settimanale', () => {
+  it.each(['I primi 5 giorni in presenza per la formazione.', 'We ask for 2 days per year in the office.'])('%s', (text) => {
+    expect(extractWorkMode(text, null).officeDays.state).not.toBe('confirmed');
   });
 });
 
