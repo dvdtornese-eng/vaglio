@@ -1,5 +1,9 @@
 # Modifiche
 
+## 23/12/2026 – Basi dell'elenco
+- Menu del tasto destro su annunci e candidature; selezione di più annunci (salva, segna inviate, CSV, elimina, un solo «Annulla»).
+- Divisorio elenco/anteprima regolabile e ricordato; filtro e ordine ricordati; tasti Canc e x; avviso quando manca la connessione.
+
 ## 0.1.0 (in lavorazione)
 
 - 2026-12-23 — Corretti: una pagina con «Application is now closed for this role» risultava aperta; le bacheche oltre 12 MB
