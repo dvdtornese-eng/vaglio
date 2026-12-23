@@ -24,3 +24,7 @@ Recruitee (dal 10 febbraio 2027 vuole una chiave che ha solo il datore), Ripplin
 e non documenta il titolo), BambooHR, Breezy, JOIN, Homerun, Jobylon, Comeet, Zoho, Factorial (chiave del datore),
 Workday e InRecruiting (nessun accesso documentato: restano l'aggiunta con link). InPA è riusabile (CC-BY) ma va letto
 dalla pagina: da valutare a parte.
+## 2026-12-23: seguito delle candidature in una tabella a parte
+
+`vg_seguiti` tiene un documento per candidatura: non ci sono migrazioni, quindi niente colonne nuove in `vg_candidature`.
+I messaggi si preparano e si copiano: Vaglio non spedisce e non apre programmi di posta.

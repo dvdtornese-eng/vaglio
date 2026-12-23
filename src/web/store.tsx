@@ -38,8 +38,15 @@ export interface App {
   /** Esegue un'azione sul server, ricarica, e mostra l'eventuale errore. true se riuscita. */
   act(action: string, body?: unknown, ok?: string): Promise<boolean>;
   saveSettings(next: unknown): Promise<boolean>;
-  /** Con `undoable` compare un avviso con «Annulla». */
-  savePrefs(next: Prefs, undoable?: string): void;
+  /** Con `undoable` compare un avviso con «Annulla». Modifiche di fila con lo stesso `merge` si annullano in un colpo. */
+  savePrefs(next: Prefs, undoable?: string, merge?: string): void;
+  /** Le preferenze di questo istante, anche prima che la pagina si ridisegni. */
+  currentPrefs(): Prefs;
+  /** Annulla e Ripeti per disposizione e aspetto, come in un programma da scrivania. */
+  undoPrefs(): void;
+  redoPrefs(): void;
+  canUndo: boolean;
+  canRedo: boolean;
   /** Annota lo stato di una candidatura, con «Annulla». */
   logStatus(target: { opportunityId: string | null; employer: string; title: string }, status: ApplicationStatus, ok: string): Promise<boolean>;
   setStatusFor(o: Opportunity, status: ApplicationStatus): Promise<boolean>;
@@ -113,10 +120,22 @@ export function AppProvider({ backend, initial, children }: { backend: Backend; 
     } catch (e) { fail(e); } finally { setBusy(null); }
   }, [backend, computeCommutes, load, makeReport]);
 
+  // le scritture partono in fila: l'ultima scelta è sempre quella che resta salvata
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const writePrefs = (next: unknown) => {
     latest.current = { ...latest.current, prefs: next };
     setServer((s) => ({ ...s, prefs: next }));
-    backend.post('aspetto', { prefs: next }).catch(fail);
+    queue.current = queue.current.then(() => backend.post('aspetto', { prefs: next })).catch(fail);
+  };
+  const history = useRef<{ past: Prefs[]; future: Prefs[]; merge: string | null; at: number }>({ past: [], future: [], merge: null, at: 0 });
+  const travel = (from: 'past' | 'future') => {
+    const h = history.current;
+    const next = h[from].pop();
+    if (!next) return;
+    h[from === 'past' ? 'future' : 'past'].push(parsePrefs(latest.current.prefs));
+    h.merge = null;
+    writePrefs(next);
+    setNotice(null);
   };
 
   const value: App = {
@@ -152,11 +171,25 @@ export function AppProvider({ backend, initial, children }: { backend: Backend; 
       if (!parsed.success) { const i = parsed.error.issues[0]!; setNotice({ kind: 'error', text: `Controlla il campo ${i.path.join(' → ')}: ${i.message}` }); return false; }
       return value.act('criteri', { version: latest.current.settingsVersion, settings: parsed.data }, 'Criteri salvati: gli annunci sono stati rivalutati.');
     },
-    savePrefs(next, undoable) {
+    savePrefs(next, undoable, merge) {
       const previous = parsePrefs(latest.current.prefs);
+      if (JSON.stringify(previous) === JSON.stringify(next)) return;
+      // aprire un'altra vista si salva, ma non è una modifica da annullare
+      if (JSON.stringify({ ...previous, activeView: next.activeView }) === JSON.stringify(next)) { writePrefs(next); return; }
+      const h = history.current;
+      const same = !!merge && h.merge === merge && Date.now() - h.at < 4000;
+      if (!same) { h.past.push(previous); if (h.past.length > 50) h.past.shift(); }
+      h.future = [];
+      h.merge = merge ?? null;
+      h.at = Date.now();
       writePrefs(next);
-      if (undoable) setNotice({ kind: 'ok', text: undoable, action: { label: 'Annulla', run: () => { writePrefs(previous); setNotice(null); } } });
+      if (undoable) setNotice({ kind: 'ok', text: undoable, action: { label: 'Annulla', run: () => travel('past') } });
     },
+    currentPrefs: () => parsePrefs(latest.current.prefs),
+    undoPrefs: () => travel('past'),
+    redoPrefs: () => travel('future'),
+    canUndo: history.current.past.length > 0,
+    canRedo: history.current.future.length > 0,
     async logStatus(target, status, ok) {
       const before = new Set(latest.current.applications.map((a) => a.id));
       const tz = parseSettings(latest.current.settings).schedule.timezone;

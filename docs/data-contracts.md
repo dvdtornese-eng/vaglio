@@ -32,6 +32,7 @@ Risposte JSON `{"ok":true,…}` oppure `{"ok":false,"errore":"…"}`. Le scrittu
 | POST | `percorsi` | `id`, `routes` |
 | POST | `candidatura` | `employer`, `status`, `title?`, `date?`, `note?`, `opportunityId?` |
 | POST | `candidatura-togli` | `id` |
+| POST | `seguito` | `key` (`annuncio:N`, `nome:datore\|ruolo`, `evento:N`), `data` (oggetto o `null` per cancellare), `old?` (chiavi da riassorbire) |
 | POST | `luoghi` | `q` (almeno 3 caratteri) → `places` |
 | POST | `percorso` | `fromLat`, `fromLon`, `toLat`, `toLon`, `time`, `arriveBy`, `modes` → `itineraries` |
 | POST | `report-salva` | `report`, `ids` |
@@ -43,7 +44,8 @@ ricontrollati per giro; con SmartRecruiters 40 dettagli per fonte a passo.
 ## Tabelle (SQLite)
 
 `vg_chiavi` (aspetto, password, contatori, cache, chiavi di Adzuna e Jooble), `vg_criteri` (una riga per versione), `vg_fonti`, `vg_annunci`
-(annuncio, versione precedente, verifica, correzioni, percorsi, visto, segnalato), `vg_candidature`, `vg_report`
+(annuncio, versione precedente, verifica, correzioni, percorsi, visto, segnalato), `vg_candidature`, `vg_seguiti` (seguito di ogni candidatura, un documento JSON per chiave, al massimo 40 kB e 1.000 righe),
+`vg_report`
 (data locale e versione), `vg_giri`. Date in UTC ISO 8601. Lo schema si crea con `CREATE TABLE IF NOT EXISTS`:
 **non esistono ancora migrazioni**.
 
@@ -95,3 +97,11 @@ fonti**, non annunci né report: per ripristinare tutto serve la copia del datab
 
 `POST` con `X-Vaglio-Chiave` → `{"ok":true,"continua":true|false}`; chiave errata → 403. La chiave ha almeno 30
 caratteri; il server ne conosce l'impronta SHA-256 (`lib/chiave.php`, oppure `VAGLIO_OROLOGIO_IMPRONTA`).
+
+## Seguito delle candidature
+
+`followUps` nello stato è un oggetto chiave → documento (`followUpSchema` in `src/domain/applications.ts`): prossimo passo,
+rinvio, contatto, documenti usati, fatti della storia (CV, lettera, messaggio, risposta, telefonata, colloquio) e domande
+fatte al recruiter con le risposte. Raggruppamento, prossimi passi e testi pronti sono calcolati nel browser.
+Togliendo un annuncio, candidature e seguito passano a un numero negativo, per non finire sull'annuncio che ne riusa il numero.
+L'esportazione completa include `followUps`; l'importazione non li ripristina (serve la copia del database).
