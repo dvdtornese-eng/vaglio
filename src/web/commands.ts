@@ -2,13 +2,14 @@
 // In fondo c'è anche la forma del nastro (schede, gruppi, menu): il telefono la rilegge tale e quale.
 import { isAggregator } from '../domain/aggregators.ts';
 import {
-  ACCENTS, BACKGROUNDS, CARD_FIELDS, CORNERS, DENSITIES, HEIGHTS, MAX_VIEWS, RIBBON_STYLES, SPANS, SPAN_LABEL, TEXT_SIZES, THEMES,
+  ACCENTS, BACKGROUNDS, BAR_LABEL, BAR_SIZE, BARS, EDGE_LABEL, EDGES, barsUntouched, vertical, CARD_FIELDS, CORNERS, DENSITIES, HEIGHTS, MAX_VIEWS, RIBBON_STYLES, SPANS, SPAN_LABEL, TEXT_SIZES, THEMES,
   WIDGETS, WIDGET_TYPES, type Height, type Prefs,
 } from '../domain/prefs.ts';
 import {
   PRESETS, activeView, addView, addWidget, cannotAdd, duplicateWidget, exportLayout, importLayout, moveView, moveWidget, newId,
   openView, patchWidget, preset, removeView, removeWidget, widgetTitle, type PresetId,
 } from './dashboard.ts';
+import { barActions, sizeOf, useDevice } from './bars.ts';
 import { download } from './files.ts';
 import type { IconName } from './icons.tsx';
 import { siteCommands } from './site.ts';
@@ -102,6 +103,7 @@ export function useCommands(): Map<string, Command> {
   const app = useApp();
   const ui = useUi();
   const full = useFullScreen();
+  const device = useDevice();
   const { prefs } = app;
   const demo = app.backend.demo;
   const busy = app.busy ? 'Aspetta che finisca il lavoro in corso' : undefined;
@@ -115,6 +117,26 @@ export function useCommands(): Map<string, Command> {
   const trialOff = app.trying ? undefined : 'Non stai provando niente';
 
   const view = activeView(prefs);
+  const bars = prefs.bars[device];
+  const arrows = { top: 'up', bottom: 'down', left: 'left', right: 'right' } as const;
+  const barCommands = BARS.flatMap((id): Command[] => {
+    const b = bars[id];
+    const name = id === 'commands' ? 'barra-comandi' : 'barra-sezioni';
+    const side = vertical(b.edge) ? 'width' : 'height';
+    const size = sizeOf(id, b);
+    // il nastro disteso cambia altezza con lo stile, non a pixel
+    const fixed = id === 'commands' && !vertical(b.edge) ? 'Con la barra distesa la misura si cambia da «Stile barra»' : device === 'phone' ? 'Sul telefono la misura è fissa' : undefined;
+    const sized = b.hidden ? 'La barra è nascosta' : fixed;
+    return [
+      ...EDGES.map((edge): Command => ({
+        id: `${name}-${edge}`, label: EDGE_LABEL[edge], long: `${BAR_LABEL[id]}: ${EDGE_LABEL[edge].toLowerCase()}`, icon: arrows[edge], check: 'radio', live: true,
+        pressed: !b.hidden && b.edge === edge, tags: 'sposta posizione barre laterale superiore', run: () => barActions(app, device).move(id, edge),
+      })),
+      { id: `${name}-piu`, label: 'Più grande', long: `${BAR_LABEL[id]} più grande`, icon: 'wide', live: true, tags: 'misura larghezza altezza allarga', off: sized ?? (size >= BAR_SIZE[id][side].max ? 'È già al massimo' : undefined), run: () => barActions(app, device).resize(id, size + 24) },
+      { id: `${name}-meno`, label: 'Più piccola', long: `${BAR_LABEL[id]} più piccola`, icon: 'narrow', live: true, tags: 'misura larghezza altezza stringi', off: sized ?? (size <= BAR_SIZE[id][side].min ? 'È già al minimo' : undefined), run: () => barActions(app, device).resize(id, size - 24) },
+      { id: `${name}-nascondi`, label: 'Nascondi', long: `Nascondi la ${BAR_LABEL[id].toLowerCase()}`, icon: 'hide', check: 'box', live: true, pressed: b.hidden, tags: 'barre mostra togli', run: () => barActions(app, device).hide(id, !b.hidden) },
+    ];
+  });
   const viewAt = prefs.views.findIndex((v) => v.id === view.id);
   const fullViews = prefs.views.length >= MAX_VIEWS ? `Puoi avere al massimo ${MAX_VIEWS} viste` : undefined;
 
@@ -153,6 +175,9 @@ export function useCommands(): Map<string, Command> {
         });
       },
     },
+
+    ...barCommands,
+    { id: 'barre-ripristina', label: 'Ripristina barre', long: 'Rimetti le barre come di partenza', icon: 'refresh', live: true, tags: 'reset predefinite sposta', off: barsUntouched(bars, device) ? 'Sono già come di partenza' : undefined, run: () => barActions(app, device).reset() },
 
     { id: 'personalizza', label: ui.editing ? 'Fine' : 'Personalizza', long: ui.editing ? 'Finisci di personalizzare la pagina Oggi' : 'Personalizza la pagina Oggi', icon: 'layout', pressed: ui.editing, tags: 'sposta riquadri dashboard', run: () => { ui.setEditing(!ui.editing); onToday(ui); } },
     { id: 'galleria', label: 'Galleria riquadri', long: 'Apri la galleria dei riquadri', icon: 'gallery', tags: 'inserisci aggiungi widget', run: () => onToday(ui, () => ui.open('gallery')) },
@@ -329,7 +354,12 @@ export function ribbonTabs(commands: Map<string, Command>): Tab[] {
         menu('testo', 'Testo', 'text', [{ label: 'Dimensione del testo', ids: starting('testo-') }], { current: true }),
         menu('angoli', 'Angoli', 'corners', [{ ids: starting('angoli-') }], { current: true }),
       ] },
-      { label: 'Barra', items: [menu('nastro', 'Stile barra', 'ribbon', [{ label: 'Stile della barra', ids: starting('nastro-') }], { current: true })] },
+      { label: 'Barre', items: [
+        menu('nastro', 'Stile barra', 'ribbon', [{ label: 'Stile della barra', ids: starting('nastro-') }], { current: true }),
+        menu('posto-comandi', 'Sposta comandi', 'ribbon', [{ label: BAR_LABEL.commands, ids: EDGES.map((e) => `barra-comandi-${e}`) }, { label: 'Comandi: misura', ids: ['barra-comandi-piu', 'barra-comandi-meno', 'barra-comandi-nascondi'] }]),
+        menu('posto-sezioni', 'Sposta sezioni', 'layout', [{ label: BAR_LABEL.sections, ids: EDGES.map((e) => `barra-sezioni-${e}`) }, { label: 'Sezioni: misura', ids: ['barra-sezioni-piu', 'barra-sezioni-meno', 'barra-sezioni-nascondi'] }]),
+        cmd('barre-ripristina'),
+      ] },
       { label: 'Annunci', items: [menu('campi', 'Nelle schede', 'eye', [{ label: 'Cosa mostrare negli annunci', ids: starting('campo-') }])] },
     ] },
     { id: 'prova', label: 'Prova', groups: [

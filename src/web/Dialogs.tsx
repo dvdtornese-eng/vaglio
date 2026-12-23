@@ -88,6 +88,7 @@ const KEYS: [string[], string][] = [
   [['↓'], 'Apri il menu del comando scelto'],
   [['Canc'], 'Elimina l’annuncio scelto, nella pagina Annunci (chiede conferma)'],
   [['Esc'], 'Chiudi il menu, la finestra o il pannello'],
+  [['←', '→', '↑', '↓'], 'Sul bordo di una barra: cambia la sua misura'],
 ];
 const SINGLE: [string[], string][] = [
   [['/'], 'Cerca'],

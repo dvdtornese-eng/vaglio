@@ -4,6 +4,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import { MAX_QUICK, quickChoices, quickCommands, ribbonTabs, toggleQuick, useCommands, type Command, type Group, type RibbonItem, type Tab, type TabId } from './commands.ts';
+import { BarGrip } from './Bars.tsx';
+import { vertical } from '../domain/prefs.ts';
 import { Icon } from './icons.tsx';
 import { Dot, HueSlider, MenuButton, menuKeys, placePopover, type MenuSection } from './Menu.tsx';
 import { useApp } from './store.tsx';
@@ -91,7 +93,7 @@ function useRoving(dep: unknown) {
  * Ciò che non sta nella riga passa sotto «…», partendo da destra: un comando alla volta sulla riga sola,
  * un gruppo intero nel nastro classico. Restituisce i nomi di ciò che è rimasto fuori.
  */
-function useFit(bar: RefObject<HTMLDivElement | null>, byGroup: boolean): string[] {
+function useFit(bar: RefObject<HTMLDivElement | null>, byGroup: boolean, column: boolean): string[] {
   const [out, setOut] = useState<string[]>([]);
   useLayoutEffect(() => {
     const el = bar.current;
@@ -105,6 +107,8 @@ function useFit(bar: RefObject<HTMLDivElement | null>, byGroup: boolean): string
       const more = el.querySelector<HTMLElement>(':scope > .rmore')!;
       for (const x of [...groups, ...items]) x.hidden = false;
       more.hidden = true;
+      // in colonna si scorre: non resta fuori niente
+      if (column) { setOut((prev) => (prev.length ? [] : prev)); return; }
       const over = () => el.scrollWidth > el.clientWidth + 1;
       const units = byGroup ? groups : items;
       const gone: HTMLElement[] = [];
@@ -132,21 +136,6 @@ function useFit(bar: RefObject<HTMLDivElement | null>, byGroup: boolean): string
     return () => { watch.disconnect(); el.removeEventListener('toggle', later, true); cancelAnimationFrame(frame); };
   });
   return out;
-}
-
-/** L'altezza del nastro serve a chi gli si appoggia sotto (barra laterale, avvisi, pannello di prova). */
-function useRibbonHeight() {
-  const ref = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    const root = document.documentElement;
-    const set = () => { if (el.offsetHeight) root.style.setProperty('--rh', `${el.offsetHeight}px`); else root.style.removeProperty('--rh'); };
-    const watch = new ResizeObserver(set);
-    watch.observe(el);
-    set();
-    return () => { watch.disconnect(); root.style.removeProperty('--rh'); };
-  }, []);
-  return ref;
 }
 
 /** Annulla, Ripeti e i comandi che si tengono a portata, accanto alle schede. */
@@ -217,7 +206,7 @@ function usePinMenu(commands: Map<string, Command>) {
   return { onContextMenu, menu };
 }
 
-function RibbonGroup({ g, commands, classic, id }: { g: Group; commands: Map<string, Command>; classic: boolean; id: string }) {
+function RibbonGroup({ g, commands, classic, column, id }: { g: Group; commands: Map<string, Command>; classic: boolean; column: boolean; id: string }) {
   return (
     <div className="rgroup" role="group" aria-labelledby={id}>
       <div className="rgroup-items">
@@ -225,7 +214,7 @@ function RibbonGroup({ g, commands, classic, id }: { g: Group; commands: Map<str
           if (item.kind === 'menu') {
             return (
               <div key={item.id} className={`ritem is-menu${item.named ? ' is-main' : ''}`} data-key={item.id}>
-                <MenuButton roving label={item.label} icon={item.icon} value={item.value} swatch={item.swatch} named={item.named || classic} sections={menuSections(item, commands)} />
+                <MenuButton roving label={item.label} icon={item.icon} value={item.value} swatch={item.swatch} named={item.named || classic || column} sections={menuSections(item, commands)} />
               </div>
             );
           }
@@ -233,7 +222,7 @@ function RibbonGroup({ g, commands, classic, id }: { g: Group; commands: Map<str
           if (!c) return null;
           return (
             <div key={item.id} className={`ritem${item.named ? ' is-main' : ''}`} data-key={item.id}>
-              <RibbonButton c={c} named={item.named || classic} big={classic && item.named} />
+              <RibbonButton c={c} named={item.named || classic || column} big={classic && item.named} />
             </div>
           );
         })}
@@ -243,9 +232,9 @@ function RibbonGroup({ g, commands, classic, id }: { g: Group; commands: Map<str
   );
 }
 
-function CommandRow({ tab, commands, classic }: { tab: Tab; commands: Map<string, Command>; classic: boolean }) {
+function CommandRow({ tab, commands, classic, column }: { tab: Tab; commands: Map<string, Command>; classic: boolean; column: boolean }) {
   const bar = useRoving(tab.id);
-  const out = useFit(bar.ref, classic);
+  const out = useFit(bar.ref, classic, column);
 
   const hidden = new Set(out);
   const sections: MenuSection[] = [];
@@ -263,7 +252,7 @@ function CommandRow({ tab, commands, classic }: { tab: Tab; commands: Map<string
 
   return (
     <div className="rbar" role="toolbar" aria-label={`Comandi: ${tab.label}`} ref={bar.ref} onKeyDown={bar.onKeyDown} onFocus={bar.onFocus}>
-      {tab.groups.map((g, i) => <RibbonGroup key={`${tab.id}-${g.label}`} g={g} commands={commands} classic={classic} id={`rg-${tab.id}-${i}`} />)}
+      {tab.groups.map((g, i) => <RibbonGroup key={`${tab.id}-${g.label}`} g={g} commands={commands} classic={classic} column={column} id={`rg-${tab.id}-${i}`} />)}
       <div className="rmore" hidden>
         <MenuButton roving caret={false} className="more" icon="dots" label="Altri comandi" sections={sections} />
       </div>
@@ -280,9 +269,9 @@ export function Ribbon() {
   const [chosen, setChosen] = useState<TabId>('home');
   const context = tabs.find((t) => t.contextual)?.id ?? null;
   const before = useRef<TabId>('home');
-  const height = useRibbonHeight();
   const pin = usePinMenu(commands);
-  const classic = app.prefs.ribbon === 'classico';
+  const column = vertical(app.prefs.bars.wide.commands.edge);
+  const classic = !column && app.prefs.ribbon === 'classico';
   // la scheda contestuale si apre quando scegli un annuncio o un riquadro e si richiude quando lo lasci
   useEffect(() => {
     setChosen((c) => {
@@ -310,8 +299,9 @@ export function Ribbon() {
   };
 
   return (
-    <header className={`ribbon${classic ? ' is-classico' : ''}`} ref={height} onContextMenu={pin.onContextMenu}>
+    <header className={`ribbon${classic ? ' is-classico' : ''}${column ? ' is-vertical' : ''}`} data-bar="commands" onContextMenu={pin.onContextMenu}>
       <div className="titlebar">
+        <BarGrip id="commands" />
         <a className="brand" href="#/oggi" title="Vaglio: vai a Oggi"><Icon name="sieve" size={22} /><span>Vaglio</span></a>
         <QuickBar commands={commands} />
         <div className="rtabs" role="tablist" aria-label="Schede dei comandi" onKeyDown={tabKeys}>
@@ -335,7 +325,7 @@ export function Ribbon() {
         </button>
       </div>
       <div id="ribbon-panel" role="tabpanel" aria-labelledby={`tab-${current.id}`} hidden={ui.collapsed}>
-        <CommandRow key={current.id} tab={current} commands={commands} classic={classic} />
+        <CommandRow key={current.id} tab={current} commands={commands} classic={classic} column={column} />
       </div>
       {pin.menu}
     </header>

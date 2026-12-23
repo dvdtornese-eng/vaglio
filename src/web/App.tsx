@@ -2,6 +2,7 @@ import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 're
 import { useApp } from './store.tsx';
 import { go, useUi, UiProvider } from './ui-state.tsx';
 import { useCommands, viewCommand, PAGES } from './commands.ts';
+import { Bars } from './Bars.tsx';
 import { Ribbon } from './Ribbon.tsx';
 import { CommandSheet, FullScreenExit, ListingStrip, Nav, TopBar } from './Nav.tsx';
 import { Palette } from './Palette.tsx';
@@ -126,6 +127,7 @@ function Frame() {
       {ui.trialOpen && <TrialPanel />}
       <ListingStrip />
       <FullScreenExit />
+      <Bars />
       <Toasts />
       <p className="sr-only" role="status">{ui.said}</p>
       {ui.dialog === 'palette' && <Palette />}

@@ -7,6 +7,9 @@
 
 ## 0.1.0 (in lavorazione)
 
+- 2026-12-23 — Barre mobili: nastro e sezioni si trascinano su ognuno dei quattro bordi, si allargano tirando il bordo,
+  si nascondono e si ripristinano; le stesse scelte stanno nel menu della maniglia, in Aspetto e nella ricerca comandi.
+  Posizioni salvate nelle preferenze, separate tra computer e telefono.
 - 2026-12-23 — Tutto schermo: pulsante nel nastro e nella barra del telefono, tasto `f`. Dove il browser non lo concede
   (iPhone) spariscono le barre in alto e si chiede al sito di togliere le sue.
 - 2026-12-23 — Corretti: una pagina con «Application is now closed for this role» risultava aperta; le bacheche oltre 12 MB
