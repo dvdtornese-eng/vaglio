@@ -17,7 +17,8 @@ export interface Route { page: string; arg: string | undefined }
 const ORDER = ['oggi', 'annunci', 'candidature', 'report', 'criteri', 'fonti'];
 const LISTS = ['oggi', 'annunci', 'candidature', 'report'];
 const key = (r: Route) => `${r.page}/${r.arg ?? ''}`;
-const deep = (r: Route) => r.page === 'annuncio' || ((r.page === 'report' || r.page === 'candidature') && !!r.arg);
+// le parti del report («Analisi», «Già proposte») sono sorelle, non un livello più sotto
+const deep = (r: Route) => r.page === 'annuncio' || (r.page === 'candidature' && !!r.arg) || (r.page === 'report' && !!r.arg && !['analisi', 'proposte'].includes(r.arg));
 const places = new Map<string, number>();
 
 /** Cambia pagina ricordando dove eri negli elenchi; sul telefono la nuova entra scorrendo. */

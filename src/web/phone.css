@@ -39,6 +39,7 @@ button, .button, .nav a, .lrow-actions a { -webkit-touch-callout: none; }
   .w-chip, .button.small, .w-apps select { min-height: 44px; }
   .w-apps select { font-size: max(16px, 1em); }
   .w-apps a { display: inline-block; padding-block: 8px; }
+  .an-tabs a { min-height: 44px; }
 }
 
 /* ---------- gesti ---------- */
