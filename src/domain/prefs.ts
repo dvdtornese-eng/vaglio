@@ -124,7 +124,65 @@ function migrate(raw: unknown): unknown {
   return { ...old, views: [{ ...first!, widgets }, ...rest], activeView: first!.id };
 }
 
+/* ---------- le barre: dove stanno, quanto sono grandi, se si vedono ---------- */
+
+export const EDGES = ['top', 'bottom', 'left', 'right'] as const;
+export type Edge = (typeof EDGES)[number];
+export const EDGE_LABEL: Record<Edge, string> = { top: 'In alto', bottom: 'In basso', left: 'A sinistra', right: 'A destra' };
+/** `commands` è il nastro (sul telefono la barra in alto), `sections` sono le sezioni dell'app. */
+export const BARS = ['commands', 'sections'] as const;
+export type BarId = (typeof BARS)[number];
+export const BAR_LABEL: Record<BarId, string> = { commands: 'Barra dei comandi', sections: 'Barra delle sezioni' };
+export type Device = 'wide' | 'phone';
+
+/** Misure in pixel: larghezza quando la barra è verticale, altezza quando è orizzontale. */
+export const BAR_SIZE = {
+  commands: { width: { min: 200, max: 420, base: 256 }, height: { min: 44, max: 96, base: 58 } },
+  sections: { width: { min: 56, max: 240, base: 92 }, height: { min: 44, max: 96, base: 62 } },
+} as const;
+
+const bar = (edge: Edge) => z.object({
+  edge: z.enum(EDGES).default(edge).catch(edge),
+  hidden: z.boolean().default(false).catch(false),
+  width: z.number().int().min(40).max(480).nullable().default(null).catch(null),
+  height: z.number().int().min(40).max(480).nullable().default(null).catch(null),
+}).prefault({}).catch({ edge, hidden: false, width: null, height: null });
+
+const device = (sections: Edge) => z.object({ commands: bar('top'), sections: bar(sections) }).prefault({})
+  .catch({ commands: { edge: 'top', hidden: false, width: null, height: null }, sections: { edge: sections, hidden: false, width: null, height: null } });
+
+const still = (edge: Edge) => ({ edge, hidden: false, width: null, height: null });
+const bars = z.object({ wide: device('left'), phone: device('bottom') }).prefault({})
+  .catch({ wide: { commands: still('top'), sections: still('left') }, phone: { commands: still('top'), sections: still('bottom') } });
+export type Bars = z.infer<typeof bars>;
+export type BarPlace = Bars[Device][BarId];
+export const defaultBars = (): Bars => bars.parse({});
+
+export const patchBar = <P extends { bars: Bars }>(p: P, d: Device, id: BarId, patch: Partial<BarPlace>): P =>
+  ({ ...p, bars: { ...p.bars, [d]: { ...p.bars[d], [id]: { ...p.bars[d][id], ...patch } } } });
+
+export const vertical = (edge: Edge) => edge === 'left' || edge === 'right';
+
+/** La misura tenuta dentro i limiti di quella barra, per il verso in cui sta. */
+export function clampSize(id: BarId, edge: Edge, size: number): number {
+  const { min, max } = BAR_SIZE[id][vertical(edge) ? 'width' : 'height'];
+  return Math.round(Math.min(max, Math.max(min, size)));
+}
+
+/** Il bordo della finestra più vicino a un punto. */
+export function nearestEdge(x: number, y: number, width: number, height: number): Edge {
+  const far: Record<Edge, number> = { top: y / height, bottom: 1 - y / height, left: x / width, right: 1 - x / width };
+  return EDGES.reduce((best, e) => (far[e] < far[best] ? e : best));
+}
+
+/** Le barre sono dove stanno di partenza? Allora l'impaginazione resta quella di sempre. */
+export const barsUntouched = (b: Bars[Device], d: Device) => BARS.every((id) => {
+  const x = b[id], base = defaultBars()[d][id];
+  return x.edge === base.edge && !x.hidden && x.width === null && x.height === null;
+});
+
 const shape = z.object({
+  bars,
   theme: z.enum(keys(THEMES)).default('auto').catch('auto'),
   accent: z.enum(keys(ACCENTS)).default('petrolio').catch('petrolio'),
   /** Tinta di «Il mio colore», in gradi. */

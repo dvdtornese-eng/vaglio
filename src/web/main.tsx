@@ -11,6 +11,7 @@ import './widgets/widgets.css';
 import './candidature.css';
 import './report.css';
 import './list.css';
+import './bars.css';
 import { httpBackend, type Backend, type ServerState } from './backend.ts';
 import { demoBackend } from './demo.ts';
 import { AppProvider } from './store.tsx';
