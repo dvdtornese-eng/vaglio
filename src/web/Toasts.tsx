@@ -1,5 +1,5 @@
 // Gli avvisi restano in vista ovunque sei sulla pagina. Quelli riusciti se ne vanno da soli, gli errori no.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Icon } from './icons.tsx';
 import { useApp, type Notice } from './store.tsx';
 
@@ -23,10 +23,25 @@ function Toast({ notice }: { notice: Notice }) {
   );
 }
 
+const watchNetwork = (changed: () => void) => {
+  window.addEventListener('online', changed);
+  window.addEventListener('offline', changed);
+  return () => { window.removeEventListener('online', changed); window.removeEventListener('offline', changed); };
+};
+
 export function Toasts() {
   const { notice, busy, cancelSearch } = useApp();
+  const online = useSyncExternalStore(watchNetwork, () => navigator.onLine);
   return (
     <div className="toasts">
+      <div role="alert">
+        {!online && (
+          <div className="toast is-error">
+            <Icon name="question" />
+            <span className="toast-text">Sei senza connessione: finché non torna, le modifiche non si salvano.</span>
+          </div>
+        )}
+      </div>
       {busy && (
         <div className="toast is-busy" role="status">
           <span className="spinner" aria-hidden="true" />
