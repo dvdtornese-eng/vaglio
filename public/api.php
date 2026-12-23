@@ -224,8 +224,7 @@ function vg_esegui(): never
 
         case 'cancella-tutto':
             if (($d['confirm'] ?? '') !== 'CANCELLA') vg_errore('Scrivi CANCELLA per confermare.');
-            foreach (['vg_annunci', 'vg_candidature', 'vg_criteri', 'vg_fonti', 'vg_giri', 'vg_report'] as $t) vg_q("DELETE FROM $t WHERE utente_id = ?", [$u]);
-            vg_q("DELETE FROM vg_chiavi WHERE utente_id = ? AND chiave <> 'password'", [$u]);
+            vg_cancella_persona($u, true);
             vg_json(['ok' => true]);
         default:
             vg_errore('Azione sconosciuta.', 404);

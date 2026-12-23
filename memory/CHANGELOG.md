@@ -16,3 +16,7 @@
   fonte). Le piste di un datore escluso o con dati dichiarati fuori criterio risultano escluse.
 - 2026-12-23 — Pubblicazione: il caricamento FTPS verifica anche il certificato di Aruba intestato all'hosting e ne fissa la
   chiave; tolta l'azione di terzi. L'interruttore accetta «SI» maiuscolo.
+- 2026-12-23 — Revisione indipendente: sul sito ospite un id riusato non eredita i dati di un account eliminato;
+  retribuzioni non più confuse con budget e bonus; giorni in ufficio contraddittori o full remote negato non più
+  confermati; datore anonimo sugli aggregatori; candidatura senza ruolo da riconciliare
+  (`tests/unit/review.test.ts`).

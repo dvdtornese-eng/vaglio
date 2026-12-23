@@ -344,6 +344,23 @@ describe('ricerca pianificata', () => {
 });
 
 describe('più persone sullo stesso sito', () => {
+  it('un id riusato dal sito dopo aver eliminato un account non eredita i dati di prima', async () => {
+    // un sito ospite finto: basta la sua funzione db()
+    const site = temp('sito');
+    writeFileSync(join(site, 'db.php'), `<?php function db(): PDO { static $d; return $d ??= new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); }`);
+    const code = `define('TORNIL_PRIVATO', getenv('SITO')); require 'public/lib/orologio.php';
+      vg_db()->exec('CREATE TABLE utenti (id INTEGER PRIMARY KEY, attivo INTEGER, creato TEXT)');
+      $pieno = function () { vg_q("INSERT INTO vg_candidature (utente_id, datore, titolo, stato, nota, creato) VALUES (5, 'd', 't', 'saved', '', 'x')"); vg_chiave_scrivi(5, 'adzuna', '{}'); };
+      $resta = fn() => [(int) vg_uno('SELECT COUNT(*) AS n FROM vg_candidature WHERE utente_id = 5')['n'], vg_chiave(5, 'adzuna') !== null];
+      vg_q("INSERT INTO utenti VALUES (5, 1, '2026-01-01 10:00:00')"); $pieno(); vg_persona_attiva(5); $r = [$resta()];
+      vg_q('UPDATE utenti SET attivo = 0'); $r[] = [vg_persona_attiva(5), $resta()];
+      vg_q("UPDATE utenti SET attivo = 1, creato = '2026-02-02 10:00:00'"); vg_persona_attiva(5); $r[] = $resta();
+      $pieno(); vg_q('DELETE FROM utenti'); $r[] = [vg_persona_attiva(5), $resta()];
+      echo json_encode($r);`;
+    const out = await run('php', ['-r', code], { cwd: ROOT, env: { ...cleanEnv(), SITO: site } });
+    expect(JSON.parse(out.stdout)).toEqual([[1, true], [false, [1, true]], [0, false], [false, [0, false]]]);
+  });
+
   it('criteri malformati di una persona non fermano la ricerca pianificata delle altre', async () => {
     const env = { ...cleanEnv(), VAGLIO_AUTONOMO: '1', VAGLIO_DATI: temp('dati') };
     const code = `require 'public/lib/orologio.php'; ini_set('error_log', '/dev/null');
