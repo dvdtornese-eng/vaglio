@@ -39,3 +39,4 @@
   retribuzioni non più confuse con budget e bonus; giorni in ufficio contraddittori o full remote negato non più
   confermati; datore anonimo sugli aggregatori; candidatura senza ruolo da riconciliare
   (`tests/unit/review.test.ts`).
+- 2026-12-23 — Dal link pubblico del sito ospite (/p/…) si apre la demo invece di un errore di accesso.

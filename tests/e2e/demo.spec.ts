@@ -130,3 +130,16 @@ test('tabella degli orari: scorre di lato senza spezzare le parole', async ({ pa
   await nessunoScorrimento(page);
   await axe(page);
 });
+
+test('dal link pubblico (/p/…) si apre la demo e non si chiede niente al server', async ({ page }) => {
+  const chieste: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('api.php')) chieste.push(r.url()); });
+  // la stessa app servita sotto /p/<codice>/, come fa il sito che la ospita
+  await page.route('**/p/codice/**', async (route) => {
+    const risposta = await route.fetch({ url: route.request().url().replace('/p/codice/', '/') });
+    await route.fulfill({ response: risposta });
+  });
+  await page.goto('/p/codice/');
+  await expect(page.getByText(/Niente viene salvato/)).toBeVisible();
+  expect(chieste).toEqual([]);
+});
