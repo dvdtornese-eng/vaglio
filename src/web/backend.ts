@@ -1,6 +1,7 @@
 import type { ApplicationEvent } from '../domain/types.ts';
 import type { StoredItem } from '../domain/model.ts';
 import type { Report } from '../domain/report.ts';
+import type { Aggregator } from '../domain/aggregators.ts';
 
 export interface Source { id: string; kind: string; token: string; name: string; recruiter: boolean; enabled: boolean; checkedAt: string | null; result: 'ok' | 'errore' | null; message: string | null }
 export interface Run { id: string; status: 'running' | 'completed' | 'partial' | 'failed' | 'cancelled'; trigger: string; startedAt: string; finishedAt: string | null; results: { name: string; ok: boolean; message: string }[]; pending: number }
@@ -8,7 +9,7 @@ export interface ReportRef { id: string; localDate: string; version: number; cre
 export interface ServerState {
   ok: boolean; authenticated: boolean; setup?: boolean; standalone?: boolean; csrf: string;
   settingsVersion: number; settings: unknown; prefs: unknown;
-  items: StoredItem[]; applications: ApplicationEvent[]; sources: Source[]; reports: ReportRef[]; run: Run | null;
+  items: StoredItem[]; applications: ApplicationEvent[]; sources: Source[]; services?: Record<Aggregator, boolean>; reports: ReportRef[]; run: Run | null;
 }
 
 /** Il contratto con il server (public/api.php). La demo ne ha uno in memoria con le stesse azioni. */

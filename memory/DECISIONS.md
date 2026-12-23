@@ -10,3 +10,9 @@
 
 L'hosting non ha Node: il calcolo gira in `orologio.yml` con le regole di `src/domain`, solo per chi lo accende.
 Scartato: riscrivere le regole in PHP (due verità). Costo: i dati di chi lo accende passano da GitHub.
+
+## 2026-12-23: Adzuna e Jooble come ricerca oltre le bacheche
+
+Scelta dell'utente del progetto. Sono fonti con la chiave di ognuno, senza costi. Un estratto non prova che il posto sia
+aperto: esito `discovered`, mai promosso in automatico. Scartati Brave Search (a pagamento) e la lettura di LinkedIn o
+Indeed (esclusa).

@@ -121,15 +121,36 @@ function vg_esegui(): never
             vg_chiave_scrivi($u, 'aspetto', vg_enc($d['prefs'] ?? new stdClass()));
             vg_json(['ok' => true]);
 
+        case 'chiavi-salva':
+            $tipo = vg_campo($d, 'service', 20);
+            if (!vg_e_aggregatore($tipo)) vg_errore('Servizio sconosciuto.');
+            $chiavi = vg_chiavi_valide($tipo, $d);
+            // una chiamata di prova, da un solo risultato: si salvano solo chiavi che il servizio accetta
+            vg_pagina_ricerca($tipo, $chiavi, ['q' => 'impiegato', 'dove' => 'Italia', 'km' => 0, 'paese' => 'it'], 1, 1);
+            vg_chiave_scrivi($u, $tipo, vg_enc($chiavi));
+            vg_json(['ok' => true]);
+        case 'chiavi-togli':
+            $tipo = vg_campo($d, 'service', 20);
+            if (!vg_e_aggregatore($tipo)) vg_errore('Servizio sconosciuto.');
+            vg_q('DELETE FROM vg_chiavi WHERE utente_id = ? AND chiave = ?', [$u, $tipo]);
+            vg_json(['ok' => true]);
+
         case 'fonte':
             $tipo = vg_campo($d, 'kind', 20);
-            $codice = vg_campo($d, 'token', 80);
-            if (!in_array($tipo, VG_TIPI_FONTE, true)) vg_errore('Tipo di fonte sconosciuto.');
-            if (!vg_codice_valido($codice)) vg_errore('Codice non valido: è l\'ultima parte dell\'indirizzo della bacheca.');
+            $ricerca = vg_e_aggregatore($tipo);
+            if (!$ricerca && !in_array($tipo, VG_TIPI_FONTE, true)) vg_errore('Tipo di fonte sconosciuto.');
+            $codice = vg_campo($d, 'token', $ricerca ? 600 : 80);
+            if ($ricerca) $codice = vg_enc(vg_ricerca($tipo, $codice));
+            elseif (!vg_codice_valido($codice)) vg_errore('Codice non valido: è l\'ultima parte dell\'indirizzo della bacheca.');
+            if ($ricerca && (int) vg_uno("SELECT COUNT(*) AS n FROM vg_fonti WHERE utente_id = ? AND tipo IN ('adzuna', 'jooble')", [$u])['n'] >= VG_MAX_RICERCHE) vg_errore('Hai già ' . VG_MAX_RICERCHE . ' ricerche: i servizi gratuiti non ne reggono di più.', 409);
             if ((int) vg_uno('SELECT COUNT(*) AS n FROM vg_fonti WHERE utente_id = ?', [$u])['n'] >= 80) vg_errore('Hai già 80 fonti.', 409);
             if (vg_uno('SELECT 1 FROM vg_fonti WHERE utente_id = ? AND tipo = ? AND codice = ?', [$u, $tipo, $codice])) vg_errore('Questa fonte c\'è già.', 409);
             $fonte = ['tipo' => $tipo, 'codice' => $codice, 'nome' => vg_campo($d, 'name', 120)];
-            vg_leggi_fonte($fonte, static fn() => false); // si aggiunge solo se risponde davvero
+            // si aggiunge solo se risponde davvero
+            if ($ricerca) {
+                $chiavi = vg_chiavi_servizio($u, $tipo) ?? vg_errore('Prima salva le chiavi di ' . VG_AGGREGATORI[$tipo] . '.', 409);
+                vg_pagina_ricerca($tipo, $chiavi, vg_ricerca($tipo, $codice), 1, 1);
+            } else vg_leggi_fonte($fonte, static fn() => false);
             vg_q('INSERT INTO vg_fonti (utente_id, tipo, codice, nome, recruiter) VALUES (?,?,?,?,?)', [$u, $tipo, $codice, $fonte['nome'], empty($d['recruiter']) ? 0 : 1]);
             vg_json(['ok' => true]);
         case 'fonte-modifica':
@@ -154,6 +175,7 @@ function vg_esegui(): never
             vg_destinazione($url);
             [$a, $stato, $nota] = vg_leggi_pagina($url);
             if ($a === null) vg_errore($nota . '. Puoi incollare il testo dell\'annuncio.', 422);
+            if ($stato === 'verified_open' && vg_indirizzo_aggregatore($url)) [$stato, $nota] = ['unverifiable', 'Pagina di un aggregatore: controlla sul sito del datore che sia ancora aperto'];
             vg_json(['ok' => true, 'id' => (string) vg_salva_annuncio($u, $a, $stato, $nota, null)]);
         case 'importa-testo':
             $url = vg_campo($d, 'url', 2000, false);

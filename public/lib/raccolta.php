@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/fonti.php';
+require_once __DIR__ . '/aggregatori.php';
 
 const VG_MAX_ANNUNCI = 3000;      // per persona
 const VG_MAX_RICONTROLLI = 30;    // pagine incollate a mano, per giro
@@ -50,13 +51,15 @@ function vg_salva_annuncio(int $u, array $a, string $stato, string $nota, ?int $
         return (int) vg_db()->lastInsertId();
     }
     $prima = json_decode($riga['annuncio'], true);
+    // ritrovare una pista in un aggregatore non è una verifica: esito e data restano quelli di prima
+    if ($stato === 'discovered') [$stato, $ora, $nota] = [$riga['verifica_stato'], $riga['verifica_data'], $riga['verifica_nota']];
     $campi = ['title', 'location', 'salary', 'workplace', 'employmentType', 'description', 'validThrough'];
     $cambiato = false;
     foreach ($campi as $c) if (($prima[$c] ?? null) != ($a[$c] ?? null)) $cambiato = true;
     $precedente = $riga['precedente'];
     if ($cambiato && $riga['segnalato'] !== null && $precedente === null) $precedente = $riga['annuncio'];
     vg_q('UPDATE vg_annunci SET annuncio = ?, precedente = ?, verifica_stato = ?, verifica_data = ?, verifica_nota = ?, aggiornato = ?, percorsi = ? WHERE id = ? AND utente_id = ?',
-        [vg_enc($a), $precedente, $stato, $ora, $nota, $cambiato ? $ora : $riga['aggiornato'], ($prima['location'] ?? null) != ($a['location'] ?? null) ? null : $riga['percorsi'], $riga['id'], $u]);
+        [vg_enc($a), $precedente, $stato, $ora, $nota, $cambiato ? vg_ora() : $riga['aggiornato'], ($prima['location'] ?? null) != ($a['location'] ?? null) ? null : $riga['percorsi'], $riga['id'], $u]);
     return (int) $riga['id'];
 }
 
@@ -68,6 +71,7 @@ function vg_segna_verifica(int $u, int $id, string $stato, string $nota): void
 /** Legge una fonte e aggiorna l'archivio. Restituisce quanti annunci interessanti ha trovato. */
 function vg_raccogli_fonte(int $u, array $fonte): array
 {
+    if (vg_e_aggregatore($fonte['tipo'])) return vg_raccogli_ricerca($u, $fonte);
     [$annunci, $presenti] = vg_leggi_fonte($fonte, vg_filtro_titoli($u));
     $db = vg_db();
     $db->beginTransaction();
@@ -86,6 +90,23 @@ function vg_raccogli_fonte(int $u, array $fonte): array
     return ['total' => count($presenti), 'kept' => count($annunci)];
 }
 
+/** Come vg_raccogli_fonte, per Adzuna e Jooble: solo piste, e chi non compare più non viene toccato. */
+function vg_raccogli_ricerca(int $u, array $fonte): array
+{
+    [$annunci, $letti] = vg_cerca($u, $fonte, vg_filtro_titoli($u));
+    $nota = 'Pista da ' . VG_AGGREGATORI[$fonte['tipo']] . ': controlla sulla pagina del datore che sia ancora aperto';
+    $db = vg_db();
+    $db->beginTransaction();
+    try {
+        foreach ($annunci as $a) vg_salva_annuncio($u, $a, 'discovered', $nota, (int) $fonte['id']);
+        $db->commit();
+    } catch (Throwable $e) {
+        $db->rollBack();
+        throw $e;
+    }
+    return ['total' => $letti, 'kept' => count($annunci)];
+}
+
 function vg_riverifica(int $u, int $id): array
 {
     $r = vg_uno('SELECT * FROM vg_annunci WHERE id = ? AND utente_id = ?', [$id, $u]) ?? vg_errore('Annuncio non trovato.', 404);
@@ -95,6 +116,7 @@ function vg_riverifica(int $u, int $id): array
         if ($f) return vg_raccogli_fonte($u, $f);
     }
     if (($a['url'] ?? '') === '') vg_errore('Questo annuncio non ha un link da ricontrollare.');
+    if (vg_e_aggregatore((string) ($a['provider'] ?? '')) || vg_indirizzo_aggregatore($a['url'])) vg_errore('È il link di un aggregatore: cerca la pagina del datore e aggiungila con «Aggiungi annuncio».', 409);
     [$nuovo, $stato, $nota] = vg_leggi_pagina($a['url']);
     // un annuncio scritto a mano tiene il suo testo: della pagina si prende solo l'esito
     if ($nuovo && $a['provider'] === 'page') vg_salva_annuncio($u, array_merge($nuovo, ['url' => $a['url']]), $stato, $nota, null);
@@ -110,7 +132,8 @@ function vg_giro_avvia(int $u, string $origine, string $chiave): array
     if ($aperto) return $aperto;
     $coda = array_map(static fn(array $r): string => 'f:' . $r['id'], vg_tutti('SELECT id FROM vg_fonti WHERE utente_id = ? AND attiva = 1 ORDER BY id', [$u]));
     foreach (vg_tutti("SELECT id, annuncio FROM vg_annunci WHERE utente_id = ? AND fonte_id IS NULL AND verifica_stato <> 'verified_closed' ORDER BY verifica_data LIMIT " . VG_MAX_RICONTROLLI, [$u]) as $r) {
-        if ((json_decode($r['annuncio'], true)['url'] ?? '') !== '') $coda[] = 'a:' . $r['id'];
+        $a = json_decode($r['annuncio'], true);
+        if (($a['url'] ?? '') !== '' && !vg_e_aggregatore((string) ($a['provider'] ?? '')) && !vg_indirizzo_aggregatore($a['url'])) $coda[] = 'a:' . $r['id'];
     }
     vg_q('INSERT OR IGNORE INTO vg_giri (utente_id, chiave, origine, stato, iniziato, coda, esiti) VALUES (?,?,?,?,?,?,?)',
         [$u, $chiave, $origine, $coda ? 'running' : 'failed', vg_ora(), vg_enc($coda), vg_enc($coda ? [] : [['name' => 'Nessuna fonte', 'ok' => false, 'message' => 'Aggiungi almeno una fonte o un annuncio.']])]);
@@ -133,7 +156,8 @@ function vg_giro_passo(int $u, int $giro): bool
         if ($tipo === 'f' && ($f = vg_uno('SELECT * FROM vg_fonti WHERE id = ? AND utente_id = ?', [$id, $u]))) {
             try {
                 $n = vg_raccogli_fonte($u, $f);
-                $esito = ['name' => $f['nome'], 'ok' => true, 'message' => "{$n['total']} annunci in bacheca, {$n['kept']} da valutare"];
+                $esito = ['name' => $f['nome'], 'ok' => true, 'message' => vg_e_aggregatore($f['tipo'])
+                    ? "{$n['total']} risultati, {$n['kept']} piste da verificare" : "{$n['total']} annunci in bacheca, {$n['kept']} da valutare"];
             } catch (VgErrore $e) {
                 $esito = ['name' => $f['nome'], 'ok' => false, 'message' => $e->getMessage()];
             }

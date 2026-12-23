@@ -5,7 +5,7 @@ import type { Opportunity } from '../domain/types.ts';
 import { BIN_LABEL, MESHES, binOf, byScore, employerName, initials, meshRule, meshShort, stopOf, tidy, type BinId, type MeshId } from './sieve.ts';
 import { useApp } from './store.tsx';
 import { useUi } from './ui-state.tsx';
-import { Grain } from './ui.tsx';
+import { Grain, SourceBadge } from './ui.tsx';
 
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
@@ -186,7 +186,7 @@ function Caught({ bin, items, lit }: { bin: BinId; items: Opportunity[]; lit: st
             <Grain o={o} size={30} />
             <div>
               <a href={`#/annuncio/${o.id}`}>{o.listing.title}</a>
-              <p className="caught-who">{employerName(o)}</p>
+              <p className="caught-who">{employerName(o)} <SourceBadge provider={o.listing.provider} /></p>
               {(trayed ? o.assessment.reasons.slice(0, 2) : stopOf(o)!.gates.map((g) => g.reason)).map((r, i) => <p key={i} className="caught-why">{tidy(r)}</p>)}
               {!trayed && stopOf(o)!.gates[0]?.excerpt && <blockquote>{stopOf(o)!.gates[0]!.excerpt}</blockquote>}
               {bin === 'confermate' && <p className="caught-why">Coerenza {o.assessment.score} su 100{o.assessment.matched.length ? `. Citano: ${o.assessment.matched.join(', ')}` : ''}</p>}

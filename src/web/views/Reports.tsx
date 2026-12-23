@@ -137,6 +137,7 @@ function Section({ title, cards, empty, timezone }: { title: string; cards: Card
           {c.reasons.length > 0 && <p className="card-note">Da chiarire: {c.reasons.join('; ')}</p>}
           {c.changes.map((x, i) => <p className="card-note" key={i}>Cambiato {x.field}: {x.before} → {x.after}</p>)}
           <div className="row">
+            {c.source && <a className="source-badge" href={c.source.url} target="_blank" rel="noopener noreferrer">Annuncio da {c.source.name}</a>}
             {/^https?:\/\//i.test(c.url) && <a href={c.url} target="_blank" rel="noreferrer">Annuncio originale<span className="sr-only">: {c.title}, {c.employer} (si apre in una nuova scheda)</span></a>}
             {app.opportunities.some((o) => o.id === c.id) && <a href={`#/annuncio/${c.id}`}>Scheda in Vaglio<span className="sr-only">: {c.title}, {c.employer}</span></a>}
           </div>

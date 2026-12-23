@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { fold } from '../domain/text.ts';
 import { GROUP_LABEL } from '../domain/types.ts';
+import { AGGREGATORS, isAggregator } from '../domain/aggregators.ts';
 import { PAGES, useCommands } from './commands.ts';
 import { Dialog } from './Dialog.tsx';
 import { Icon, type IconName } from './icons.tsx';
@@ -24,7 +25,7 @@ export function Palette() {
     run: () => { ui.open(null); c.run(); },
   }));
   const listings: Item[] = app.opportunities.map((o) => ({
-    key: `o-${o.id}`, label: o.listing.title, detail: `${employerName(o)}, ${GROUP_LABEL[o.assessment.group].toLowerCase()}`, icon: 'report',
+    key: `o-${o.id}`, label: o.listing.title, detail: `${employerName(o)}, ${GROUP_LABEL[o.assessment.group].toLowerCase()}${isAggregator(o.listing.provider) ? `, da ${AGGREGATORS[o.listing.provider].name}` : ''}`, icon: 'report',
     run: () => { ui.open(null); go(`annuncio/${o.id}`); },
   }));
   const pages = PAGES.map((p) => cmds.find((c) => c.key === `vai-${p.path}`)!);

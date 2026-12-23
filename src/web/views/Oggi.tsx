@@ -8,7 +8,7 @@ import { Icon } from '../icons.tsx';
 import { Sieve } from '../Sieve.tsx';
 import { MESHES, byScore, employerName, isLive, stopOf, worstMinutes } from '../sieve.ts';
 import { useApp, type App } from '../store.tsx';
-import { Empty, ListingRow, day, when } from '../ui.tsx';
+import { Empty, ListingRow, SourceBadge, day, when } from '../ui.tsx';
 import { go, useUi } from '../ui-state.tsx';
 
 const RUN_LABEL = {
@@ -369,7 +369,7 @@ function Commutes({ app, limit }: { app: App; limit: number }) {
       <ul className="rides">
         {rows.slice(0, limit).map(({ o, out, back }) => (
           <li key={o.id}>
-            <p><button type="button" className="link" onClick={() => go(`annuncio/${o.id}`)}>{o.listing.title}</button> <span className="hint">{employerName(o)}</span></p>
+            <p><button type="button" className="link" onClick={() => go(`annuncio/${o.id}`)}>{o.listing.title}</button> <span className="hint">{employerName(o)}</span> <SourceBadge provider={o.listing.provider} /></p>
             {c.outbound.enabled && bar('Andata', out, c.outbound.maxMinutes)}
             {c.inbound.enabled && bar('Ritorno', back, c.inbound.maxMinutes)}
           </li>

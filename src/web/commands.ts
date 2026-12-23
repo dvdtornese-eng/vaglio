@@ -1,4 +1,5 @@
 // Un solo elenco di comandi: lo usano la barra, il foglio sul telefono, la ricerca comandi e le scorciatoie.
+import { isAggregator } from '../domain/aggregators.ts';
 import { ACCENTS, CARD_FIELDS, WIDGETS, type Prefs } from '../domain/prefs.ts';
 import type { IconName } from './icons.tsx';
 import { useApp } from './store.tsx';
@@ -89,7 +90,7 @@ export function useCommands(): Map<string, Command> {
       { id: 'annuncio-apri', label: 'Annuncio originale', long: "Apri l'annuncio originale", icon: 'open', off: url ? undefined : 'Nessun link disponibile', run: () => { window.open(url!, '_blank', 'noopener,noreferrer'); ui.open(null); } },
       { id: 'annuncio-salva', label: 'Salva', long: "Salva l'annuncio", icon: 'bookmark', off: o.applicationStatus ? "C'è già uno stato: cambialo dalla scheda" : undefined, run: () => { ui.open(null); void app.setStatusFor(o, 'saved'); } },
       { id: 'annuncio-inviata', label: 'Segna inviata', long: 'Segna la candidatura come inviata', icon: 'send', off: o.assessment.gates.some((g) => g.id === 'applied' && g.state === 'fail') ? 'Risulta già inviata' : undefined, run: () => { ui.open(null); void app.setStatusFor(o, 'applied'); } },
-      { id: 'annuncio-riverifica', label: 'Ricontrolla', long: 'Ricontrolla se è ancora aperto', icon: 'refresh', off: demo ? 'Nella demo non ci sono pagine da ricontrollare' : busy, run: () => { ui.open(null); void app.act('riverifica', { id: o.id }, 'Verifica fatta.'); } },
+      { id: 'annuncio-riverifica', label: 'Ricontrolla', long: 'Ricontrolla se è ancora aperto', icon: 'refresh', off: demo ? 'Nella demo non ci sono pagine da ricontrollare' : isAggregator(o.listing.provider) ? 'È una pista: cerca la pagina del datore e aggiungila' : busy, run: () => { ui.open(null); void app.act('riverifica', { id: o.id }, 'Verifica fatta.'); } },
       {
         id: 'annuncio-tragitto', label: 'Calcola tragitto', long: 'Calcola il tragitto', icon: 'train',
         off: demo ? 'Nella demo i tragitti sono inventati' : remote ? 'Lavoro da remoto: non serve' : !commute.enabled || commute.originLat == null ? 'Imposta prima la partenza nei criteri' : busy,

@@ -1,4 +1,5 @@
 import type { Settings } from './settings.ts';
+import { isAggregator } from './aggregators.ts';
 import { checkBlacklist, normalizeEmployer } from './employer.ts';
 import { containsTerm, fold, matching } from './text.ts';
 import { SENT_STATUSES, type ApplicationEvent, type Assessment, type Gate, type Group, type Opportunity, type Salary } from './types.ts';
@@ -69,6 +70,9 @@ function workGate(o: Opportunity, s: Settings): Gate | null {
   return g('unknown', o.extraction.workLabel === 'unknown' ? 'Modalità di lavoro non indicata' : 'Ibrido o smart working senza uno schema garantito', excerpt);
 }
 
+// Le maglie che una pista non supera anche senza testo completo: si basano su datore, titolo e dati dichiarati.
+const HARD_GATES = ['blacklist', 'applied', 'role', 'salary', 'location', 'contract'];
+
 export function assess(o: Opportunity, ctx: AssessContext): Assessment {
   const { settings: s } = ctx;
   const now = ctx.now ?? new Date();
@@ -78,6 +82,7 @@ export function assess(o: Opportunity, ctx: AssessContext): Assessment {
   const x = o.extraction;
   const l = o.listing;
   const text = `${l.title}\n${l.description}`;
+  const partial = isAggregator(l.provider);
 
   if (x.spontaneous.value) add('vacancy', 'Posizione specifica', 'fail', 'exclude', 'Candidatura spontanea o talent community', x.spontaneous.excerpt);
 
@@ -112,7 +117,9 @@ export function assess(o: Opportunity, ctx: AssessContext): Assessment {
   const signals = matching(text, s.search.advancementKeywords);
   if (s.search.minAdvancementSignals > 0) {
     const enough = signals.length >= s.search.minAdvancementSignals;
-    add('advancement', 'Avanzamento', enough ? 'pass' : 'fail', s.search.onLowAdvancement, enough ? `Segnali: ${signals.join(', ')}` : 'Pochi segnali di responsabilità o crescita');
+    // di un aggregatore c'è solo un estratto: ciò che non vi compare non è per questo assente
+    if (!enough && partial) add('advancement', 'Avanzamento', 'unknown', 'clarify', 'Testo parziale: segnali di crescita non valutabili');
+    else add('advancement', 'Avanzamento', enough ? 'pass' : 'fail', s.search.onLowAdvancement, enough ? `Segnali: ${signals.join(', ')}` : 'Pochi segnali di responsabilità o crescita');
   }
 
   const salary = effectiveSalary(o);
@@ -162,8 +169,10 @@ export function assess(o: Opportunity, ctx: AssessContext): Assessment {
 
   const isOpenUnknown = gates.some((g) => g.id === 'open' && g.state === 'unknown');
   const certain = gates.some((g) => (g.id === 'vacancy' || g.id === 'open') && g.state === 'fail');
+  // una pista già fuori per ciò che dichiara non merita di essere andata a verificare
+  const hopeless = partial && gates.some((g) => HARD_GATES.includes(g.id) && g.state === 'fail' && g.action === 'exclude');
   const group: Group = certain ? 'excluded'
-    : isOpenUnknown ? 'unverifiable'
+    : isOpenUnknown && !hopeless ? 'unverifiable'
     : gates.some((g) => g.state === 'fail' && g.action === 'exclude') || gates.some((g) => g.state === 'unknown' && g.action === 'exclude') ? 'excluded'
     : gates.some((g) => g.state !== 'pass' && g.action === 'clarify') ? 'clarify'
     : 'confirmed';

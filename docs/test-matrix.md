@@ -18,6 +18,7 @@ proposito (Ctrl+K sul telefono). `typecheck`, `build`, `php -l` e `check:privacy
 | R16–R18 accesso e uscite | password, tentativi, CSRF, origine, host, `lib/`, SSRF | `api.test.ts` | superata |
 | R01, R19 criteri e dashboard | modifica, riquadri, tema | — | senza prove |
 | R10 telefono, tastiera, accessibilità | 360 px, axe, setaccio, prova dei criteri, ricerca comandi | `tests/e2e/demo.spec.ts` | superata (Chromium, solo demo); Safari e lettori di schermo non verificati |
+| Ricerche Adzuna e Jooble | chiavi mai restituite, piste da verificare, stime scartate, richieste inviate | `api.test.ts`, `assess.test.ts` | superata (risposte sintetiche); **non verificate con chiavi vere** |
 | Trasporto pubblico reale | risposta di Transitous | — | **non verificato** |
 | Bacheche reali | formati dei quattro servizi | — | **non verificato** (solo risposte sintetiche) |
 | Pubblicazione e orologio sul sito | FTPS, porta, accesso | — | **non verificato**; ciclo dell'orologio provato a mano in locale |

@@ -42,20 +42,32 @@ ricontrollati per giro; con SmartRecruiters 40 dettagli per fonte a passo.
 
 ## Tabelle (SQLite)
 
-`vg_chiavi` (aspetto, password, contatori, cache), `vg_criteri` (una riga per versione), `vg_fonti`, `vg_annunci`
+`vg_chiavi` (aspetto, password, contatori, cache, chiavi di Adzuna e Jooble), `vg_criteri` (una riga per versione), `vg_fonti`, `vg_annunci`
 (annuncio, versione precedente, verifica, correzioni, percorsi, visto, segnalato), `vg_candidature`, `vg_report`
 (data locale e versione), `vg_giri`. Date in UTC ISO 8601. Lo schema si crea con `CREATE TABLE IF NOT EXISTS`:
 **non esistono ancora migrazioni**.
 
 ## Forme principali
 
-- `Listing`: `provider` (`greenhouse`, `lever`, `lever-eu`, `ashby`, `smartrecruiters`, `page`, `manual`),
+- `Listing`: `provider` (`greenhouse`, `lever`, `lever-eu`, `ashby`, `smartrecruiters`, `adzuna`,
+  `jooble`, `page`, `manual`),
   `sourceJobId`, `url`, `title`, `employer`, `publisher`, `location`, `description`, `publishedAt`, `updatedAt`,
   `salary {min,max,currency,period}`, `workplace`, `employmentType`, `validThrough`.
 - `Verification`: `state` (`discovered`, `verified_open`, `verified_closed`, `unverifiable`), `checkedAt`, `note`.
 - `Fact<T>`: `value`, `state` (`confirmed`, `unknown`, `conflicting`, `inferred`), `excerpt`.
 - `Gate`: `id`, `state` (`pass`, `fail`, `unknown`), `action` (`exclude`, `clarify`, `ignore`), `reason`.
 - `RouteData`: chiave dei parametri, destinazione con precisione, itinerari per direzione e data.
+
+## Ricerche con Adzuna e Jooble
+
+- Azioni: `chiavi-salva` (`service`, poi `appId` e `appKey` per Adzuna oppure `key` per Jooble) prova la chiave e la
+  salva solo se accettata; `chiavi-togli` la elimina. `stato.services` dice solo se le chiavi ci sono.
+- Una ricerca è una fonte con `kind` `adzuna` o `jooble` e `token` JSON `{q, dove, km, paese}`. Al massimo 10 per
+  persona, fino a 2 pagine da 50 risultati ciascuna.
+- Gli annunci entrano con verifica `discovered`. Ritrovarli o non ritrovarli non cambia la verifica. La pagina
+  dell'aggregatore non viene mai letta per confermarli.
+- Le retribuzioni che Adzuna stima (`salary_is_predicted`) si scartano. Quella di Jooble resta nel testo, dove la
+  legge l'estrattore.
 
 ## Criteri (`settingsSchema`, `schemaVersion` 1)
 

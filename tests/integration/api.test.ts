@@ -1,7 +1,7 @@
 // API PHP vera su un server locale usa-e-getta; le uscite verso Internet sono finte (VAGLIO_PROVA_RETE).
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -444,4 +444,103 @@ describe('report a browser chiuso', () => {
     expect((await a.call({ azione: 'lavoro' }, 'x'.repeat(40))).status).toBe(403);
     expect((await a.client.state()).reports).toHaveLength(0);
   }, 40_000);
+});
+
+describe('ricerche con Adzuna e Jooble', () => {
+  const ADZUNA = { service: 'adzuna', appId: 'finto-app-id', appKey: 'finta-chiave-adzuna-000' };
+  const search = (q = 'supply chain manager', dove = 'Borgo Finto') => JSON.stringify({ q, dove, km: 16, paese: 'it' });
+  const hit = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, title: 'Supply Chain <strong>Manager</strong>', description: 'Guiderai il team. Contratto a tempo indeterminato…', created: '2026-12-20T08:00:00Z',
+    redirect_url: `https://www.adzuna.it/land/ad/${id}`, company: { display_name: 'Quux Fittizia' }, location: { display_name: 'Borgo Finto' }, contract_type: 'permanent', ...extra,
+  });
+  const serve = (net: string, adzuna: unknown[] | string, jooble: unknown[] | string = []) => {
+    const map = JSON.parse(readFileSync(join(net, 'mappa.json'), 'utf8')) as Record<string, string>;
+    map['https://api.adzuna.com/v1/api/jobs/it/search/'] = typeof adzuna === 'string' ? adzuna : 'adzuna.json';
+    map['https://it.jooble.org/api/'] = typeof jooble === 'string' ? jooble : 'jooble.json';
+    writeFileSync(join(net, 'mappa.json'), JSON.stringify(map));
+    if (typeof adzuna !== 'string') writeFileSync(join(net, 'adzuna.json'), JSON.stringify({ count: adzuna.length, results: adzuna }));
+    if (typeof jooble !== 'string') writeFileSync(join(net, 'jooble.json'), JSON.stringify({ totalCount: jooble.length, jobs: jooble }));
+  };
+  const requests = (net: string) => readFileSync(join(net, 'richieste.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as [string, string | null]);
+
+  it('le chiavi si salvano solo se accettate e non tornano mai al browser', async () => {
+    const { client, net } = await app();
+    serve(net, 'stato:401');
+    const refused = await client.post('chiavi-salva', ADZUNA);
+    expect(refused.status).toBe(502);
+    expect(refused.body).not.toContain(ADZUNA.appKey);
+    expect((await client.state()).services).toEqual({ adzuna: false, jooble: false });
+    expect((await client.post('chiavi-salva', { ...ADZUNA, appKey: 'con spazi & simboli' })).status).toBe(400);
+
+    serve(net, []);
+    await client.ok('chiavi-salva', ADZUNA);
+    expect((await client.state()).services).toEqual({ adzuna: true, jooble: false });
+    const exported = (await client.send('/api.php?azione=esporta')).body;
+    for (const text of [exported, (await client.send('/api.php?azione=stato')).body]) expect(text).not.toContain(ADZUNA.appKey);
+    await client.ok('chiavi-togli', { service: 'adzuna' });
+    expect((await client.state()).services.adzuna).toBe(false);
+  });
+
+  it('senza chiavi la ricerca non si salva', async () => {
+    const { client } = await app();
+    expect((await client.post('fonte', { kind: 'adzuna', token: search(), name: 'Prova' })).status).toBe(409);
+    expect((await client.post('fonte', { kind: 'jooble', token: search('contabile', ''), name: 'Prova' })).status).toBe(400);
+  });
+
+  it('i risultati sono piste da verificare, senza retribuzioni stimate, e restano tali', async () => {
+    const { client, net } = await app();
+    serve(net, [hit('a1', { salary_min: 45000, salary_max: 50000, salary_is_predicted: '1' }), hit('a2', { salary_min: 46000, salary_max: 52000, salary_is_predicted: '0' }),
+      hit('a3', { title: 'Graphic Designer' })]);
+    await client.ok('criteri', { version: 0, settings: CRITERIA });
+    await client.ok('chiavi-salva', ADZUNA);
+    await client.ok('fonte', { kind: 'adzuna', token: search(), name: 'Supply a Borgo Finto' });
+    let state = await client.collect();
+    expect(state.run.results).toEqual([{ name: 'Supply a Borgo Finto', ok: true, message: '3 risultati, 2 piste da verificare' }]);
+    expect(state.items.map((i: any) => [i.listing.provider, i.listing.title, i.verification.state, i.listing.salary?.min ?? null]))
+      .toEqual([['adzuna', 'Supply Chain Manager', 'discovered', null], ['adzuna', 'Supply Chain Manager', 'discovered', 46000]]);
+    const query = new URL(requests(net).at(-1)![0]).searchParams;
+    expect([query.get('what'), query.get('where'), query.get('distance'), query.get('results_per_page')]).toEqual(['supply chain manager', 'Borgo Finto', '16', '50']);
+
+    const judged = evaluate(state.items, settingsSchema.parse(state.settings), state.settingsVersion, []);
+    expect(judged.map((o) => o.assessment.group)).toEqual(['unverifiable', 'unverifiable']);
+
+    const before = state.items[0].verification;
+    serve(net, []);
+    state = await client.collect(); // non compare più: non si dice niente di nuovo
+    expect(state.items[0].verification).toEqual(before);
+    serve(net, [hit('a1')]);
+    state = await client.collect(); // ritrovata: non è una verifica
+    expect(state.items[0].verification).toEqual(before);
+
+    const again = await client.post('riverifica', { id: state.items[0].id });
+    expect(again.status).toBe(200); // rifà la ricerca, non legge la pagina dell'aggregatore
+    await client.ok('fonte-togli', { id: state.sources[0].id });
+    expect((await client.post('riverifica', { id: state.items[0].id })).status).toBe(409);
+    state = await client.collect();
+    expect(state.items.every((i: any) => i.verification.state === 'discovered')).toBe(true);
+    expect(requests(net).some(([url]) => url.startsWith('https://www.adzuna.it/'))).toBe(false);
+  });
+
+  it('Jooble riceve parole, luogo e raggio; la retribuzione resta nel testo', async () => {
+    const { client, net } = await app();
+    serve(net, [], [{ id: -123456789, title: 'Supply Chain Manager', snippet: '&nbsp;...gestirai il <b>budget</b>...', salary: '€45.000 - €50.000', company: 'Quux Fittizia',
+      location: 'Borgo Finto', link: 'https://it.jooble.org/desc/1', updated: '2026-12-21T00:00:00', type: 'Tempo pieno' }]);
+    await client.ok('chiavi-salva', { service: 'jooble', key: 'finta-chiave-jooble' });
+    await client.ok('fonte', { kind: 'jooble', token: search(), name: 'Jooble' });
+    const state = await client.collect();
+    expect(state.items[0].listing).toMatchObject({ provider: 'jooble', sourceJobId: '-123456789', publisher: 'Jooble', employer: 'Quux Fittizia', publishedAt: null });
+    expect(state.items[0].listing.description).toContain('Retribuzione: €45.000 - €50.000');
+    const [url, body] = requests(net).at(-1)!;
+    expect(url).toBe('https://it.jooble.org/api/finta-chiave-jooble');
+    expect(JSON.parse(body!)).toEqual({ keywords: 'supply chain manager', location: 'Borgo Finto', radius: '16', page: '1', ResultOnPage: '50' });
+  });
+
+  it('un link incollato di un aggregatore non diventa mai «aperto»', async () => {
+    const { client, net } = await app();
+    const map = JSON.parse(readFileSync(join(net, 'mappa.json'), 'utf8')) as Record<string, string>;
+    map['http://www.adzuna.it/details/1'] = 'aperto.html';
+    writeFileSync(join(net, 'mappa.json'), JSON.stringify(map));
+    await client.ok('importa-link', { url: 'http://www.adzuna.it/details/1' });
+    expect((await client.state()).items[0].verification.state).toBe('unverifiable');
+  });
 });

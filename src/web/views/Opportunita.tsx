@@ -6,7 +6,7 @@ import { Icon } from '../icons.tsx';
 import { CommandButton } from '../Ribbon.tsx';
 import { employerName, placeName, tidy, worstMinutes } from '../sieve.ts';
 import { useApp } from '../store.tsx';
-import { Empty, ListingRow, Mark, MeshPath, commuteShort } from '../ui.tsx';
+import { Empty, ListingRow, Mark, MeshPath, SourceBadge, commuteShort } from '../ui.tsx';
 import { useUi } from '../ui-state.tsx';
 
 type Filter = Group | 'all';
@@ -159,7 +159,7 @@ function Preview({ o }: { o: Opportunity | null }) {
     <aside className="preview" aria-label="Anteprima">
       <h2>{o.listing.title}</h2>
       <p className="sub">{employerName(o)}, {placeName(o)}</p>
-      <div className="tags"><Mark group={a.group} /><span className="tag">Coerenza {a.score} su 100</span></div>
+      <div className="tags"><Mark group={a.group} /><SourceBadge provider={o.listing.provider} /><span className="tag">Coerenza {a.score} su 100</span></div>
       <div className="preview-actions">
         {['annuncio-scheda', 'annuncio-apri', 'annuncio-salva', 'annuncio-inviata'].map((id) => commands.get(id) && <CommandButton key={id} c={commands.get(id)!} />)}
       </div>

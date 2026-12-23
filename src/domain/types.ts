@@ -7,7 +7,7 @@ export type ContractKind = 'permanent' | 'fixed_term' | 'freelance' | 'internshi
 export interface Salary { min: number | null; max: number | null; currency: string; period: 'year' | 'month' | 'other' }
 
 export interface Listing {
-  provider: string;            // greenhouse | lever | ashby | smartrecruiters | page | manual
+  provider: string;            // greenhouse | lever | ashby | smartrecruiters | adzuna | jooble | page | manual
   sourceJobId: string | null;
   url: string;
   title: string;

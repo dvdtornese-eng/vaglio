@@ -1,4 +1,5 @@
 // «Prova i criteri»: muovi i valori, il setaccio si aggiorna subito. Niente è salvato finché non applichi.
+import { SourceBadge } from './ui.tsx';
 import { useEffect, useId, useState } from 'react';
 import type { Action } from '../domain/settings.ts';
 import { Icon } from './icons.tsx';
@@ -115,6 +116,7 @@ export function TrialPanel() {
                 {moved.map((o) => (
                   <li key={o.id}>
                     <button type="button" className="link" onClick={() => go(`annuncio/${o.id}`)}>{o.listing.title}</button>
+                    <SourceBadge provider={o.listing.provider} />
                     <span>{BIN_LABEL[before.get(o.id)!]}, ora {BIN_LABEL[binOf(o)].toLowerCase()}</span>
                   </li>
                 ))}

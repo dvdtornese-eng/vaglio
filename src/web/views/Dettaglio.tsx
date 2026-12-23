@@ -9,7 +9,7 @@ import { Icon } from '../icons.tsx';
 import { CommandButton } from '../Ribbon.tsx';
 import { tidy } from '../sieve.ts';
 import { useApp, type Place } from '../store.tsx';
-import { Empty, Field, Grain, Mark, MeshPath, commuteShort, day, when } from '../ui.tsx';
+import { Empty, Field, Grain, Mark, MeshPath, SourceBadge, commuteShort, day, when } from '../ui.tsx';
 
 const CONTRACT: Record<ContractKind, string> = { permanent: 'Tempo indeterminato', fixed_term: 'Tempo determinato', freelance: 'Partita IVA', internship: 'Stage' };
 const GATE_STATE: Record<Gate['state'], [string, string]> = { pass: ['✓', 'Superato'], fail: ['✕', 'Non superato'], unknown: ['?', 'Da chiarire'] };
@@ -47,6 +47,7 @@ function Sheet({ o }: { o: Opportunity }) {
           <p className="sheet-who">{employer ?? 'Datore anonimo'}, {o.overrides.location ?? o.listing.location ?? 'sede da confermare'}</p>
           <div className="tags">
             <Mark group={a.group} />
+            <SourceBadge provider={o.listing.provider} />
             {o.applicationStatus && <span className="tag">{STATUS_LABEL[o.applicationStatus]}</span>}
             <span className="tag">Coerenza {a.score} su 100</span>
           </div>

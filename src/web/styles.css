@@ -596,3 +596,6 @@ dialog::backdrop { background: rgb(5 14 20 / 0.55); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 @media (forced-colors: active) { .bead, .grain, .meshpath-dot, .ride-track span, .ride-track i, .bar span, .goal-track span { forced-color-adjust: none; } }
+
+/* Il nome dell'aggregatore: Adzuna chiede almeno 116x23 px e un collegamento al sito. */
+.source-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 116px; min-height: 28px; padding: 0 10px; border: 1px solid currentColor; border-radius: 999px; font-size: .8rem; font-weight: 600; white-space: nowrap; }

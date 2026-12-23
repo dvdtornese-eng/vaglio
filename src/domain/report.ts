@@ -1,6 +1,7 @@
 import type { Settings } from './settings.ts';
 import { effectiveEmployer, effectiveSalary, formatSalary, workModeLabel } from './assess.ts';
 import { localParts } from './time.ts';
+import { AGGREGATORS, isAggregator } from './aggregators.ts';
 import { SENT_STATUSES, type Opportunity } from './types.ts';
 
 export type Coverage = 'complete' | 'partial' | 'failed';
@@ -10,6 +11,7 @@ export interface Card {
   id: string; employer: string; title: string; url: string; publishedAt: string | null; verifiedAt: string; location: string;
   contract: string; salary: string; workMode: string; commute: string; matched: string[]; missing: string[]; reasons: string[];
   score: number; changes: { field: string; before: string; after: string }[]; previouslyReportedAt: string | null;
+  source?: { name: string; url: string };
 }
 export interface Report {
   schemaVersion: 1; localDate: string; generatedAt: string; timezone: string; settingsVersion: number; coverage: Coverage;
@@ -26,6 +28,7 @@ export function toCard(o: Opportunity): Card {
     employer: effectiveEmployer(o) ?? 'Datore anonimo',
     title: o.listing.title,
     url: o.listing.url,
+    ...(isAggregator(o.listing.provider) ? { source: AGGREGATORS[o.listing.provider] } : {}),
     publishedAt: o.listing.publishedAt,
     verifiedAt: o.verification.checkedAt,
     location: o.overrides.location ?? o.listing.location ?? 'da confermare',
@@ -59,6 +62,8 @@ export function buildReport(input: { opportunities: Opportunity[]; settings: Set
   for (const o of input.opportunities) if (o.assessment.group === 'excluded')
     for (const g of o.assessment.gates) if (g.state === 'fail' && g.action === 'exclude') excluded.set(g.label, (excluded.get(g.label) ?? 0) + 1);
   if (excluded.size) limits.push(`Motivi di esclusione: ${[...excluded].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} (${n})`).join(', ')}`);
+  const leads = input.opportunities.filter((o) => o.verification.state === 'discovered' && o.assessment.group === 'unverifiable').length;
+  if (leads) limits.push(`Piste da Adzuna o Jooble ancora da verificare: ${leads}. Non contano finché non controlli la pagina del datore.`);
   return {
     schemaVersion: 1,
     localDate: localParts(now, settings.schedule.timezone).date,
@@ -83,6 +88,7 @@ export function toMarkdown(r: Report): string {
   const card = (c: Card) => [
     `### ${md(c.title)} — ${md(c.employer)}`,
     `- Link: ${link(c.url)}`,
+    c.source ? `- Annuncio da ${c.source.name}: <${c.source.url}>` : '',
     `- Pubblicato: ${c.publishedAt?.slice(0, 10) ?? 'data non disponibile'}; verificato: ${new Date(c.verifiedAt).toLocaleString('it-IT', { timeZone: r.timezone })}`,
     `- Sede: ${md(c.location)}; contratto: ${c.contract}`,
     `- RAL: ${md(c.salary)}; modalità: ${md(c.workMode)}`,

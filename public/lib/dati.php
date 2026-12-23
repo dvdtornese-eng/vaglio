@@ -83,6 +83,8 @@ function vg_stato(int $u): array
         'items' => $voci,
         'applications' => $candidature,
         'sources' => $fonti,
+        // solo se le chiavi ci sono: i valori non lasciano mai il server
+        'services' => ['adzuna' => vg_chiave($u, 'adzuna') !== null, 'jooble' => vg_chiave($u, 'jooble') !== null],
         'reports' => $report,
         'run' => $giro === null ? null : ['id' => (string) $giro['id'], 'status' => $giro['stato'], 'trigger' => $giro['origine'], 'startedAt' => $giro['iniziato'],
             'finishedAt' => $giro['finito'], 'results' => vg_dec($giro['esiti']) ?? [], 'pending' => count(vg_dec($giro['coda']) ?? [])],

@@ -216,3 +216,23 @@ describe('candidature già inviate', () => {
     expect(one(item(), settings(), [app]).assessment.group).toBe('excluded');
   });
 });
+
+describe('piste da Adzuna e Jooble', () => {
+  const lead = (p: Parameters<typeof item>[0] = {}) => item({ ...p, listing: { provider: 'adzuna', ...p.listing }, verification: { state: 'discovered', checkedAt: '2026-12-23T08:00:00Z', note: 'Pista' } });
+
+  it('una pista che rispetta i criteri resta da verificare, finché non la confermi a mano', () => {
+    expect(one(lead()).assessment.group).toBe('unverifiable');
+    expect(one(lead({ overrides: { openConfirmed: true } })).assessment.group).toBe('confirmed');
+  });
+
+  it('una pista di un datore escluso non va verificata: è esclusa', () => {
+    expect(one(lead(), settings({ blacklist: [{ name: 'Zorblat' }] })).assessment.group).toBe('excluded');
+  });
+
+  it('il testo parziale non basta per dire che mancano i segnali di crescita', () => {
+    const s = settings({ search: { roleKeywords: ['supply chain manager'], minAdvancementSignals: 2, advancementKeywords: ['successione', 'promozione'], onLowAdvancement: 'exclude' } });
+    const o = one(lead({ overrides: { openConfirmed: true } }), s);
+    expect(gate(o, 'advancement')).toMatchObject({ state: 'unknown', action: 'clarify' });
+    expect(o.assessment.group).toBe('clarify');
+  });
+});

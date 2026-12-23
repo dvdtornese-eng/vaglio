@@ -7,6 +7,8 @@ e prepara un report in italiano. Si usa dal browser, anche da telefono.
 
 - Legge le bacheche di lavoro pubbliche che scegli (Greenhouse, Lever, Ashby, SmartRecruiters) e gli annunci che
   aggiungi tu, come link o come testo incollato.
+- Se vuoi, cerca anche con **Adzuna** e **Jooble**, con le tue chiavi gratuite. Ciò che trovano è una pista da
+  verificare: conta solo dopo che hai controllato la pagina del datore.
 - Applica i tuoi criteri: ruoli, aziende escluse, retribuzione, giorni in ufficio, contratto, sede, tragitto con i mezzi
   pubblici. Ogni regola dice se è superata, mancata o da chiarire, e con quale estratto dell'annuncio.
 - Distingue gli annunci confermati da quelli da chiarire, segnala gli aggiornamenti e tiene le candidature.
@@ -17,12 +19,13 @@ e prepara un report in italiano. Si usa dal browser, anche da telefono.
 ## Cosa non fa
 
 - **Non invia candidature**, CV o messaggi a nessuno.
-- **Non cerca in tutto il web**: guarda solo le fonti che aggiungi e gli annunci che inserisci. Zero risultati non
-  significa che non esistano offerte.
+- **Non cerca in tutto il web**: guarda solo le bacheche e le ricerche che aggiungi e gli annunci che inserisci. Zero
+  risultati non significa che non esistano offerte.
 - Non usa modelli di intelligenza artificiale: le regole sono codice e girano **nel browser** (`src/domain/`).
   Il server conserva i dati e legge le fonti.
-- La ricerca pianificata **raccoglie soltanto**. Tragitti e report si preparano alla prima apertura dell'app successiva,
-  se avviene lo stesso giorno. Non arrivano email né notifiche.
+- La ricerca pianificata **raccoglie soltanto**, a meno che tu non accenda il report a browser chiuso (calcolato su
+  GitHub): altrimenti tragitti e report si preparano alla prima apertura dello stesso giorno. Non arrivano email né
+  notifiche.
 - Non promette che un annuncio sia ancora aperto: dice quando è stato verificato e come.
 
 ## Demo
@@ -97,6 +100,7 @@ della porta è in [docs/runbook.md](docs/runbook.md#porta-dellorologio-nel-sito-
 | Servizio | Quando | Cosa riceve |
 |---|---|---|
 | API pubbliche delle bacheche (Greenhouse, Lever, Ashby, SmartRecruiters) | a ogni ricerca | il codice della bacheca |
+| [Adzuna](https://developer.adzuna.com/docs/terms_of_service) e [Jooble](https://it.jooble.org/api/about) | solo se salvi la chiave | parole cercate, luogo, raggio, Paese e la tua chiave |
 | Siti degli annunci che inserisci | quando li importi o ricontrolli | una normale richiesta della pagina |
 | [Transitous](https://transitous.org/api/) | solo se attivi il tragitto | il testo degli indirizzi da cercare (la partenza come la scrivi; per la sede, datore e città o l'indirizzo), coordinate, orari, mezzi |
 
@@ -109,5 +113,9 @@ contatto (indirizzo web o email) in ogni richiesta, che scrivi nei criteri. Va c
 [Requisiti](docs/product-spec.md) · [Contratti dei dati](docs/data-contracts.md) · [Runbook](docs/runbook.md) ·
 [Matrice delle prove](docs/test-matrix.md) · [Dipendenze](docs/dependencies.md) · [Decisioni](docs/adr/) ·
 [Skill](docs/skills-lock.md)
+
+Adzuna chiede che ogni suo annuncio mostrato porti il nome con un collegamento al sito, e ammette la ricerca di lavoro
+personale: leggi le sue condizioni prima di usare la chiave per altro. Le chiavi restano sul server, nell'archivio di
+chi le ha inserite, e non tornano al browser né finiscono nell'esportazione.
 
 Licenza [MIT](LICENSE).

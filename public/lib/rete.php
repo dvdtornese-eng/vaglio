@@ -44,15 +44,17 @@ function vg_destinazione(string $url): array
 }
 
 /**
- * GET con limiti. Restituisce ['stato' => int, 'corpo' => string, 'url' => string]. Stato 0: non raggiungibile.
+ * GET (o POST, se c'è $invio) con limiti. Restituisce ['stato' => int, 'corpo' => string, 'url' => string]. Stato 0: non raggiungibile.
  * Le prove sostituiscono questa funzione con VAGLIO_PROVA_RETE (una cartella con risposte finte).
  */
-function vg_scarica(string $url, array $intestazioni = [], int $massimo = 4_000_000, int $secondi = 15): array
+function vg_scarica(#[\SensitiveParameter] string $url, array $intestazioni = [], int $massimo = 4_000_000, int $secondi = 15, #[\SensitiveParameter] ?string $invio = null): array
 {
     $finta = getenv('VAGLIO_PROVA_RETE');
     if ($finta && vg_autonomo()) {
         $mappa = json_decode((string) file_get_contents("$finta/mappa.json"), true) ?: [];
+        file_put_contents("$finta/richieste.log", vg_enc([$url, $invio]) . "\n", FILE_APPEND);
         foreach ($mappa as $inizio => $file) {
+            if (str_starts_with($url, $inizio) && str_starts_with($file, 'stato:')) return ['stato' => (int) substr($file, 6), 'corpo' => '', 'url' => $url];
             if (str_starts_with($url, $inizio)) return ['stato' => 200, 'corpo' => (string) file_get_contents("$finta/$file"), 'url' => $url];
         }
         return ['stato' => 404, 'corpo' => '', 'url' => $url];
@@ -81,13 +83,15 @@ function vg_scarica(string $url, array $intestazioni = [], int $massimo = 4_000_
                 return strlen($corpo) > $massimo ? 0 : strlen($pezzo);
             },
         ]);
+        // i dati inviati contengono la richiesta di una persona: non si ripetono verso un altro indirizzo
+        if ($invio !== null) curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $invio]);
         // dietro un proxy (ambienti di sviluppo) il nome lo risolve il proxy: si dichiara con VAGLIO_PROXY
         if ($proxy = getenv('VAGLIO_PROXY')) curl_setopt($c, CURLOPT_PROXY, $proxy);
         $bene = curl_exec($c);
         $stato = (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE);
         curl_close($c);
         if ($bene === false) return ['stato' => strlen($corpo) > $massimo ? 413 : 0, 'corpo' => '', 'url' => $url];
-        if ($stato >= 300 && $stato < 400 && $dove !== null) {
+        if ($stato >= 300 && $stato < 400 && $dove !== null && $invio === null) {
             if (!preg_match('#^https?://#i', $dove)) {
                 $p = parse_url($url);
                 $base = $p['scheme'] . '://' . $p['host'];

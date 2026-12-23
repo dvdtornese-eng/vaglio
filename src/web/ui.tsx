@@ -1,6 +1,7 @@
 // Pezzi comuni. Le schermate usano questi e le classi di styles.css.
 import type { MouseEvent, ReactNode } from 'react';
 import { effectiveSalary, formatSalary, workModeLabel } from '../domain/assess.ts';
+import { AGGREGATORS, isAggregator } from '../domain/aggregators.ts';
 import { GROUP_LABEL, STATUS_LABEL, type Group, type Opportunity } from '../domain/types.ts';
 import { Icon } from './icons.tsx';
 import { employerName, initials, MESHES, blockers, placeName, tidy, worstMinutes } from './sieve.ts';
@@ -37,6 +38,13 @@ export function commuteShort(o: Opportunity): string {
   return [out != null && `${out}`, back != null && `${back}`].filter(Boolean).join(' e ') + ' min';
 }
 
+/** Il nome dell'aggregatore accanto ai suoi annunci: Adzuna lo richiede, con un collegamento al sito. */
+export function SourceBadge({ provider }: { provider: string }) {
+  if (!isAggregator(provider)) return null;
+  const s = AGGREGATORS[provider];
+  return <a className="source-badge" href={s.url} target="_blank" rel="noopener noreferrer">Annuncio da {s.name}</a>;
+}
+
 /** Riga di un annuncio. I campi mostrati li sceglie la persona; le azioni rapide stanno sulla riga. */
 export function ListingRow({ o, onPick, picked, level = 3 }: { o: Opportunity; onPick?: (id: string) => void; picked?: boolean; level?: 3 | 4 }) {
   const app = useApp();
@@ -57,6 +65,7 @@ export function ListingRow({ o, onPick, picked, level = 3 }: { o: Opportunity; o
         <p className="lrow-who">{employerName(o)}, {placeName(o)}</p>
         <div className="tags">
           <Mark group={a.group} />
+          <SourceBadge provider={o.listing.provider} />
           {o.applicationStatus && <span className="tag">{STATUS_LABEL[o.applicationStatus]}</span>}
           {o.reportedAt && o.changes.length > 0 && <span className="tag">Condizioni aggiornate</span>}
           {o.demo && <span className="tag">Demo</span>}

@@ -1,6 +1,7 @@
 # Ricerca oltre le bacheche: opzioni (verificate il 2026-12-23)
 
-Nessuna è collegata: serve una scelta e, per Adzuna e Jooble, una chiave personale.
+Scelte e collegate il 2026-12-23: **Adzuna e Jooble**, ciascuno con la chiave gratuita di chi usa l'app. Non ancora provate
+con chiavi vere. Le altre restano escluse.
 
 | Opzione | Costo | Limiti |
 |---|---|---|

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type InputHTMLAttributes, type ReactNode } from 'react';
+import { isAggregator } from '../../domain/aggregators.ts';
 import { z } from 'zod';
 import { sampleDates } from '../../domain/commute.ts';
 import { MODES, WEEKDAYS, defaultSettings, settingsSchema, type Action, type Settings } from '../../domain/settings.ts';
@@ -547,11 +548,11 @@ const importedApplication = z.object({
   note: z.string().trim().max(2000).default(''),
 });
 const importedSource = z.object({
-  kind: z.enum(SOURCE_KINDS),
-  token: z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/),
+  kind: z.enum([...SOURCE_KINDS, 'adzuna', 'jooble']),
+  token: z.string().trim().max(600),
   name: z.string().trim().min(1).max(120),
   recruiter: z.boolean().default(false),
-});
+}).refine((s) => (isAggregator(s.kind) ? s.token.startsWith('{') : /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(s.token)), { path: ['token'] });
 interface Plan {
   file: string;
   settings: Settings | null;
