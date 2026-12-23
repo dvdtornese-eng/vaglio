@@ -8,7 +8,9 @@ const optNum = z.number().nonnegative().nullable().default(null);
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 export const WEEKDAYS = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'] as const;
 const weekday = z.enum(WEEKDAYS);
-export const MODES = ['rail', 'subway', 'tram', 'bus', 'ferry', 'coach'] as const;
+export const MODES = ['rail', 'longdistance', 'subway', 'tram', 'bus', 'ferry', 'coach'] as const;
+/** Chi usa i treni a lunga percorrenza per andare al lavoro lo dice: di norma vogliono un biglietto a parte. */
+const DEFAULT_MODES = MODES.filter((m) => m !== 'longdistance');
 
 const timezone = z.string().refine((tz) => {
   try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; }
@@ -23,12 +25,32 @@ const commute = z.object({
     enabled: z.boolean().default(true),
     arriveBy: hhmm.default('09:00'),
     maxMinutes: z.number().int().min(5).max(300).default(60),
+    /** Puoi arrivare fino a questi minuti dopo l'orario. */
+    flexMinutes: z.number().int().min(0).max(120).default(0),
+    /** Non vuoi uscire di casa prima di quest'ora. */
+    notBefore: hhmm.nullable().default(null),
   }).prefault({}),
   inbound: z.object({
     enabled: z.boolean().default(true),
     departAt: hhmm.default('17:30'),
     maxMinutes: z.number().int().min(5).max(300).default(60),
+    /** Puoi uscire fino a questi minuti prima dell'orario. */
+    flexMinutes: z.number().int().min(0).max(120).default(0),
+    /** Vuoi essere a casa entro quest'ora. */
+    homeBy: hhmm.nullable().default(null),
   }).prefault({}),
+  /** Orari diversi in certi giorni della settimana (vuoto = quelli di sopra). */
+  dayTimes: z.array(z.object({ day: weekday, arriveBy: hhmm.nullable().default(null), departAt: hhmm.nullable().default(null) })).max(7).default([]),
+  walkSpeed: z.enum(['slow', 'normal', 'fast']).default('normal'),
+  /** Minuti che aggiungi tu, a ogni viaggio: dalla porta di casa al punto di partenza, e dall'arrivo alla scrivania. */
+  originExtraMinutes: z.number().int().min(0).max(60).default(0),
+  officeExtraMinutes: z.number().int().min(0).max(60).default(0),
+  /** Tra gli itinerari che rispettano i limiti, quale mostrare. */
+  preference: z.enum(['fastest', 'transfers', 'walk']).default('fastest'),
+  /** Sede trovata cercando il nome del datore: da confermare, oppure buona se il risultato è uno solo. */
+  destinationByName: z.enum(['clarify', 'accept']).default('clarify'),
+  /** Se gli orari di qualche gestore non arrivano alla data di prova: provare una data vicina, o lasciare così. */
+  outsideCoverage: z.enum(['nearest', 'keep']).default('nearest'),
   /** journey = solo il viaggio; total = dalla disponibilità a partire (attesa iniziale compresa). */
   limitBasis: z.enum(['journey', 'total']).default('journey'),
   toleranceMinutes: z.number().int().min(0).max(120).default(0),
@@ -37,7 +59,7 @@ const commute = z.object({
   samples: z.number().int().min(1).max(5).default(2),
   blackout: z.array(z.object({ from: z.string().regex(/^\d\d-\d\d$/), to: z.string().regex(/^\d\d-\d\d$/) }))
     .default([{ from: '12-20', to: '01-07' }, { from: '08-01', to: '08-31' }]),
-  modes: z.array(z.enum(MODES)).min(1).default([...MODES]),
+  modes: z.array(z.enum(MODES)).min(1).default(DEFAULT_MODES),
   excludedLines: list,
   excludedOperators: list,
   maxTransfers: z.number().int().min(0).max(10).default(3),

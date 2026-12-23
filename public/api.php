@@ -218,6 +218,8 @@ function vg_esegui(): never
             vg_json(['ok' => true, 'places' => vg_luoghi($u, vg_campo($d, 'q', 200))]);
         case 'percorso':
             vg_json(['ok' => true, 'itineraries' => vg_percorso($u, $d)]);
+        case 'gestori':
+            vg_json(['ok' => true, 'operators' => vg_gestori($u, $d)]);
 
         case 'report-salva':
             vg_json(['ok' => true, 'version' => vg_salva_report($u, $d['report'] ?? null, (array) ($d['ids'] ?? []))]);

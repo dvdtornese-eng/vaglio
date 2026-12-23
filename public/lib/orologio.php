@@ -87,6 +87,8 @@ function vg_porta_report(string $azione, array $d): array
             return ['ok' => true, 'places' => vg_luoghi($u, mb_substr((string) ($d['q'] ?? ''), 0, 200))];
         case 'percorso':
             return ['ok' => true, 'itineraries' => vg_percorso($u, $d)];
+        case 'gestori':
+            return ['ok' => true, 'operators' => vg_gestori($u, $d)];
         case 'percorsi':
             vg_salva_percorsi($u, (int) ($d['id'] ?? 0), $d['routes'] ?? null);
             return ['ok' => true];

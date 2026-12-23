@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { effectiveEmployer, effectiveSalary, formatSalary, workModeLabel } from '../../domain/assess.ts';
+import { operatorList } from '../../domain/commute.ts';
+import { destinationText } from '../../domain/model.ts';
 import {
   APPLICATION_STATUSES, SENT_STATUSES, STATUS_LABEL,
-  type ApplicationStatus, type ContractKind, type DirectionCheck, type Gate, type Opportunity, type Overrides,
+  type ApplicationStatus, type ContractKind, type Destination, type DirectionCheck, type Gate, type Opportunity, type Overrides,
 } from '../../domain/types.ts';
 import { useCommands } from '../commands.ts';
 import { Icon } from '../icons.tsx';
@@ -14,7 +16,7 @@ import { Empty, Field, Grain, Mark, MeshPath, SourceBadge, commuteShort, day, wh
 const CONTRACT: Record<ContractKind, string> = { permanent: 'Tempo indeterminato', fixed_term: 'Tempo determinato', freelance: 'Partita IVA', internship: 'Stage' };
 const GATE_STATE: Record<Gate['state'], [string, string]> = { pass: ['✓', 'Superato'], fail: ['✕', 'Non superato'], unknown: ['?', 'Da chiarire'] };
 const VERDICT: Record<DirectionCheck['verdict'], string> = { pass: '✓ Nei limiti', borderline: '≈ Al limite', fail: '✕ Oltre i limiti', unknown: '? Non verificato' };
-const MODE: Record<string, string> = { rail: 'treno', subway: 'metro', tram: 'tram', bus: 'autobus', ferry: 'traghetto', coach: 'pullman' };
+const MODE: Record<string, string> = { rail: 'treno', longdistance: 'Frecce/Intercity', subway: 'metro', tram: 'tram', bus: 'autobus', ferry: 'traghetto', coach: 'pullman' };
 
 export function Dettaglio({ id }: { id: string }) {
   const app = useApp();
@@ -182,8 +184,9 @@ function Commute({ o }: { o: Opportunity }) {
             <>
               <p>{tidy(k.summary)}</p>
               {k.destination && <p className="hint">Destinazione: {k.destination.label} (precisione: {k.destination.precision}). Fonte: {k.source}, calcolato il {when(k.checkedAt, schedule.timezone)}. Orari nel fuso {schedule.timezone}.</p>}
+              {k.destination?.byName && !remote && <OfficePicker o={o} found={k.destination} />}
               <div className="scroll" tabIndex={0} role="region" aria-label="Tabella degli orari">
-                <table>
+                <table className="times">
                   <thead>
                     <tr>
                       {['Giorno', 'Verso', 'Esito', 'Partenza', 'Arrivo', 'Totale', 'Viaggio', 'Attesa o anticipo', 'A piedi', 'Linee', 'Motivi'].map((h) => <th key={h} scope="col">{h}</th>)}
@@ -191,18 +194,18 @@ function Commute({ o }: { o: Opportunity }) {
                   </thead>
                   <tbody>
                     {checks.map((c) => (
-                      <tr key={`${c.date}-${c.direction}`}>
-                        <th scope="row">{date(c.date)}</th>
+                      <tr key={`${c.date}-${c.direction}-${c.insteadOf ?? ''}`}>
+                        <th scope="row">{date(c.date)}{c.insteadOf && <span className="cell-note">invece di {date(c.insteadOf)}</span>}</th>
                         <td>{c.direction === 'outbound' ? 'Andata' : 'Ritorno'}</td>
-                        <td>{VERDICT[c.verdict]}</td>
+                        <td>{VERDICT[c.verdict]}{!!c.missing?.length && <span className="cell-note">mancano orari: {operatorList(c.missing)}</span>}</td>
                         <td>{c.itinerary ? time(c.itinerary.start) : '—'}</td>
                         <td>{c.itinerary ? time(c.itinerary.end) : '—'}</td>
-                        <td>{minutes(c.totalMinutes)}</td>
+                        <td>{minutes(c.totalMinutes)}{!!c.extraMinutes && c.totalMinutes != null && <span className="cell-note">{c.extraMinutes} aggiunti da te</span>}</td>
                         <td>{minutes(c.journeyMinutes)}</td>
                         <td>{minutes(c.waitMinutes)}</td>
                         <td>{minutes(c.walkMinutes)}</td>
-                        <td>{lines(c)}</td>
-                        <td>{c.reasons.join('; ') || '—'}</td>
+                        <td className="long">{lines(c)}</td>
+                        <td className="long">{c.reasons.join('; ') || '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -210,7 +213,10 @@ function Commute({ o }: { o: Opportunity }) {
               </div>
             </>
           ) : (
-            <p>{remote ? 'Lavoro da remoto: il tragitto non serve.' : 'Tragitto non ancora verificato.'}</p>
+            <>
+              <p>{remote ? 'Lavoro da remoto: il tragitto non serve.' : 'Tragitto non ancora verificato.'}</p>
+              {!remote && <OfficePicker o={o} />}
+            </>
           )}
           {!remote && (
             <div className="row">
@@ -221,6 +227,65 @@ function Commute({ o }: { o: Opportunity }) {
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * Sceglie il posto dell'ufficio cercandolo per nome o indirizzo, poi ricalcola il tragitto.
+ * Con `found` (sede trovata dal nome del datore) chiede anche di controllarla.
+ */
+/** Una città o un quartiere non sono la sede: da lì non si misura nessun tragitto. */
+const withoutAreas = <T extends { precision: string } | null>(found: T[] | null) => found && found.filter((p) => p?.precision !== 'zona');
+
+function OfficePicker({ o, found }: { o: Opportunity; found?: Destination }) {
+  const app = useApp();
+  const [q, setQ] = useState(() => destinationText(o).slice(0, 200));
+  const [places, setPlaces] = useState<Place[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  // il server usa il contatto salvato nei criteri
+  const ready = app.saved.integrations.transitContact.trim().length >= 5;
+  const off = app.backend.demo || !ready;
+  const search = async () => {
+    if (off || searching || q.trim().length < 3) return;
+    setSearching(true);
+    setPlaces(withoutAreas(await app.searchPlaces(q.trim())));
+    setSearching(false);
+  };
+  const choose = async (p: { label: string; lat: number; lon: number }) => {
+    const patch = { officeAddress: p.label.slice(0, 200), officeLat: p.lat, officeLon: p.lon };
+    const at = new Date().toISOString();
+    const history = [...(o.overrides.history ?? []), ...Object.entries(patch).map(([field, value]) => ({ at, field, value, note: 'Sede scelta dalla sezione Tragitto' }))];
+    setPlaces(null);
+    if (await app.act('correggi', { id: o.id, overrides: { ...o.overrides, ...patch, history } as Overrides, verifiedNow: false }, 'Sede salvata.')) await app.checkCommute(o.id);
+  };
+  const why = app.backend.demo ? 'La ricerca non è disponibile nella demo.'
+    : !ready ? 'Per cercare serve il contatto per il servizio dei trasporti: scrivilo nei criteri, alla voce Tragitto.'
+    : 'Scrivi il nome con la città, oppure un indirizzo.';
+
+  return (
+    <div className="form">
+      {found && (
+        <div className="callout">
+          <p><strong>Controlla la sede.</strong> L'ho trovata cercando il nome del datore, non un indirizzo: potrebbe non essere l'ufficio di questo lavoro.{found.ambiguous && ' Con questo nome ci sono più posti.'}</p>
+          <div className="row">
+            <button type="button" disabled={!!app.busy || app.backend.demo} onClick={() => { void choose(found); }}>Sì, è questa</button>
+          </div>
+        </div>
+      )}
+      <Field label={found ? "Cerca il posto giusto" : "Dove si trova l'ufficio?"} hint={why}>
+        <input type="search" value={q} maxLength={200} disabled={off} onChange={(e) => { setQ(e.target.value); setPlaces(null); }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void search(); } }} />
+      </Field>
+      <div className="row">
+        <button type="button" disabled={off || searching || q.trim().length < 3} onClick={() => { void search(); }}>{searching ? 'Cerco…' : 'Cerca la sede'}</button>
+      </div>
+      <p role="status" className="hint">{places ? (places.length ? 'Scegli il posto: il tragitto viene ricalcolato.' : 'Nessun posto preciso trovato: scrivi la via o il nome del palazzo, non solo la città.') : ''}</p>
+      {places && places.length > 0 && (
+        <div className="stack" role="group" aria-label="Posti trovati">
+          {places.map((p, i) => <button key={i} type="button" disabled={!!app.busy} onClick={() => { void choose(p); }}>{p.label} ({p.precision})</button>)}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -319,7 +384,7 @@ function Corrections({ o }: { o: Opportunity }) {
     if (q.length < 3) { setError('Per cercare scrivi almeno tre caratteri di indirizzo.'); return; }
     setError('');
     setSearching(true);
-    setPlaces(await app.searchPlaces(q));
+    setPlaces(withoutAreas(await app.searchPlaces(q)));
     setSearching(false);
   };
 

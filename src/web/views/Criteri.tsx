@@ -60,6 +60,17 @@ const FIELDS = {
   'commute.inbound.enabled': ['tragitto', 'Controlla il ritorno'],
   'commute.inbound.departAt': ['tragitto', 'Uscire dall\'ufficio dalle'],
   'commute.inbound.maxMinutes': ['tragitto', 'Durata massima del ritorno (minuti)'],
+  'commute.outbound.flexMinutes': ['tragitto', 'Ritardo che ti puoi permettere (minuti)'],
+  'commute.outbound.notBefore': ['tragitto', 'Non uscire di casa prima delle'],
+  'commute.inbound.flexMinutes': ['tragitto', 'Di quanto puoi uscire prima (minuti)'],
+  'commute.inbound.homeBy': ['tragitto', 'Essere a casa entro le'],
+  'commute.dayTimes': ['tragitto', 'Orari diversi in certi giorni'],
+  'commute.walkSpeed': ['tragitto', 'Come cammini'],
+  'commute.originExtraMinutes': ['tragitto', 'Minuti in più dal lato casa'],
+  'commute.officeExtraMinutes': ['tragitto', 'Minuti in più dal lato ufficio'],
+  'commute.preference': ['tragitto', 'Quale percorso preferisci'],
+  'commute.destinationByName': ['tragitto', 'Sede trovata dal nome del datore'],
+  'commute.outsideCoverage': ['tragitto', 'Se mancano gli orari per la data di prova'],
   'commute.limitBasis': ['tragitto', 'Cosa conta nella durata'],
   'commute.toleranceMinutes': ['tragitto', 'Tolleranza (minuti)'],
   'commute.days': ['tragitto', 'Giorni in cui vai in ufficio'],
@@ -111,7 +122,7 @@ function problem(i: z.core.$ZodIssue): string {
   if (i.code === 'too_small') return i.origin === 'array' ? `scegli o scrivi almeno ${i.minimum}` : i.origin === 'string' ? 'non può essere vuoto' : `il valore minimo è ${i.minimum}`;
   if (i.code === 'too_big') return i.origin === 'array' ? `al massimo ${i.maximum} righe` : i.origin === 'string' ? `al massimo ${i.maximum} caratteri per voce` : `il valore massimo è ${i.maximum}`;
   if (i.path.at(-1) === 'transitContact') return 'usa solo lettere senza accenti, numeri e simboli';
-  if (i.path.at(-1) === 'time' || i.path.at(-1) === 'arriveBy' || i.path.at(-1) === 'departAt') return 'scrivi un orario completo';
+  if (['time', 'arriveBy', 'departAt', 'notBefore', 'homeBy'].includes(String(i.path.at(-1)))) return 'scrivi un orario completo';
   if (i.code === 'invalid_type' && i.expected === 'int') return 'serve un numero intero';
   return 'il valore non è valido';
 }
@@ -142,6 +153,16 @@ function NumField(p: NumProps) {
           else if (p.nullable) p.onChange(null);
         }} />
     </Field>
+  );
+}
+
+/** Un orario che si può lasciare vuoto. Il pulsante serve dove il telefono non permette di svuotarlo. */
+function OptTime({ label, name = label, hint, value, onChange }: { label: string; name?: string; hint?: string; value: string | null; onChange: (v: string | null) => void }) {
+  return (
+    <div className="opt-time">
+      <Field label={label} hint={hint}><input type="time" aria-label={name === label ? undefined : name} value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} /></Field>
+      {value && <button type="button" className="link" onClick={() => onChange(null)}>Svuota<span className="sr-only"> {name}</span></button>}
+    </div>
   );
 }
 
@@ -208,7 +229,7 @@ interface Edit {
 }
 
 const WEEKDAY_OPTIONS = WEEKDAYS.map((d, i) => [d, ['Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato', 'Domenica'][i]!] as const);
-const MODE_LABEL: Record<(typeof MODES)[number], string> = { rail: 'Treno', subway: 'Metro', tram: 'Tram', bus: 'Autobus', ferry: 'Traghetto', coach: 'Pullman' };
+const MODE_LABEL: Record<(typeof MODES)[number], string> = { rail: 'Treno regionale', longdistance: 'Frecce e Intercity', subway: 'Metro', tram: 'Tram', bus: 'Autobus', ferry: 'Traghetto', coach: 'Pullman' };
 const CONTRACTS: readonly (readonly [ContractKind, string])[] = [['permanent', 'Tempo indeterminato'], ['fixed_term', 'Tempo determinato'], ['freelance', 'Partita IVA'], ['internship', 'Stage']];
 
 function Profilo({ s, put }: Edit) {
@@ -335,7 +356,8 @@ function OriginSearch({ put }: Pick<Edit, 'put'>) {
   const search = async () => {
     if (off || searching || q.trim().length < 3) return;
     setSearching(true); setPicked('');
-    setPlaces(await app.searchPlaces(q.trim()));
+    // da una città intera i minuti non vorrebbero dire niente
+    setPlaces((await app.searchPlaces(q.trim()))?.filter((x) => x.precision !== 'zona') ?? null);
     setSearching(false);
   };
   return (
@@ -385,6 +407,43 @@ function MonthDay({ label, value, onChange }: { label: string; value: string; on
   );
 }
 
+const dayName = (d: string) => WEEKDAY_OPTIONS.find((o) => o[0] === d)![1];
+
+/** Giorni della settimana con orari propri: un campo vuoto vuol dire «come negli altri giorni». */
+function DayTimes({ c, put }: { c: Settings['commute'] } & Pick<Edit, 'put'>) {
+  const rows = c.dayTimes;
+  const taken = rows.map((r) => r.day);
+  const free = WEEKDAYS.filter((d) => !taken.includes(d));
+  const next = free.find((d) => c.days.includes(d)) ?? free[0];
+  const change = (i: number, patch: Partial<Settings['commute']['dayTimes'][number]>) => put('commute', { dayTimes: rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
+  return (
+    <Panel title={L('commute.dayTimes')}>
+      <p className="sub">Per esempio, se il venerdì esci prima. Un orario lasciato vuoto vale come quello generale, scritto qui sopra.</p>
+      {rows.map((r, i) => {
+        const name = dayName(r.day);
+        return (
+          <fieldset className="form day-row" key={i}>
+            <legend>{name}</legend>
+            <div className="fields">
+              <SelectField label="Giorno" value={r.day} onChange={(day) => change(i, { day })}
+                options={WEEKDAY_OPTIONS.filter(([d]) => d === r.day || !taken.includes(d))} />
+              <OptTime label="Arrivare entro le" name={`${name}: arrivare entro le`} hint={`Vuoto: ${c.outbound.arriveBy}.`} value={r.arriveBy} onChange={(arriveBy) => change(i, { arriveBy })} />
+              <OptTime label="Uscire dalle" name={`${name}: uscire dalle`} hint={`Vuoto: ${c.inbound.departAt}.`} value={r.departAt} onChange={(departAt) => change(i, { departAt })} />
+            </div>
+            {!c.days.includes(r.day) && <p className="hint">Questo giorno non è tra quelli in cui vai in ufficio (più sotto): per ora non conta.</p>}
+            <div className="row">
+              <button type="button" className="danger small" onClick={() => put('commute', { dayTimes: rows.filter((_, j) => j !== i) })}>Togli<span className="sr-only"> gli orari di {name.toLowerCase()}</span></button>
+            </div>
+          </fieldset>
+        );
+      })}
+      <div className="row">
+        <button type="button" disabled={!next} onClick={() => { if (next) put('commute', { dayTimes: [...rows, { day: next, arriveBy: null, departAt: null }] }); }}>Aggiungi un giorno</button>
+      </div>
+    </Panel>
+  );
+}
+
 function Tragitto({ s, set, put }: Edit) {
   const c = s.commute;
   const out = (patch: Partial<Settings['commute']['outbound']>) => put('commute', { outbound: { ...c.outbound, ...patch } });
@@ -420,6 +479,8 @@ function Tragitto({ s, set, put }: Edit) {
         <div className="fields">
           <TextField label={L('commute.outbound.arriveBy')} type="time" value={c.outbound.arriveBy} onChange={(arriveBy) => out({ arriveBy })} />
           <NumField label={L('commute.outbound.maxMinutes')} min={5} max={300} value={c.outbound.maxMinutes} onChange={(maxMinutes) => out({ maxMinutes })} />
+          <NumField label={L('commute.outbound.flexMinutes')} hint="Quanto puoi arrivare dopo l'orario. 0: mai in ritardo." min={0} max={120} value={c.outbound.flexMinutes} onChange={(flexMinutes) => out({ flexMinutes })} />
+          <OptTime label={L('commute.outbound.notBefore')} hint="Facoltativo. Vuoto: nessun limite." value={c.outbound.notBefore} onChange={(notBefore) => out({ notBefore })} />
         </div>
       </Panel>
       <Panel title="Ritorno">
@@ -427,8 +488,11 @@ function Tragitto({ s, set, put }: Edit) {
         <div className="fields">
           <TextField label={L('commute.inbound.departAt')} type="time" value={c.inbound.departAt} onChange={(departAt) => back({ departAt })} />
           <NumField label={L('commute.inbound.maxMinutes')} min={5} max={300} value={c.inbound.maxMinutes} onChange={(maxMinutes) => back({ maxMinutes })} />
+          <NumField label={L('commute.inbound.flexMinutes')} hint="Quanto prima dell'orario puoi andare via. 0: non prima." min={0} max={120} value={c.inbound.flexMinutes} onChange={(flexMinutes) => back({ flexMinutes })} />
+          <OptTime label={L('commute.inbound.homeBy')} hint="Facoltativo. Vuoto: nessun limite." value={c.inbound.homeBy} onChange={(homeBy) => back({ homeBy })} />
         </div>
       </Panel>
+      <DayTimes c={c} put={put} />
 
       <Panel title="Come si contano i minuti">
         <div className="fields">
@@ -437,6 +501,14 @@ function Tragitto({ s, set, put }: Edit) {
             options={[['journey', 'Solo il viaggio'], ['total', 'Viaggio e attesa']]} />
           <NumField label={L('commute.toleranceMinutes')} hint="Oltre il limite, ma entro questo margine, l'annuncio resta da chiarire." min={0} max={120} value={c.toleranceMinutes} onChange={(toleranceMinutes) => put('commute', { toleranceMinutes })} />
         </div>
+        <fieldset className="form">
+          <legend>Minuti che aggiungi tu</legend>
+          <p className="hint">Per ciò che gli orari non vedono: per esempio tirare fuori la bici a casa, o salire in ufficio. Si sommano a ogni viaggio, andata e ritorno, e stanno dentro la durata totale. Non contano come minuti a piedi.</p>
+          <div className="fields">
+            <NumField label={L('commute.originExtraMinutes')} hint="Tra la porta di casa e il punto di partenza." min={0} max={60} value={c.originExtraMinutes} onChange={(originExtraMinutes) => put('commute', { originExtraMinutes })} />
+            <NumField label={L('commute.officeExtraMinutes')} hint="Tra l'arrivo e la scrivania." min={0} max={60} value={c.officeExtraMinutes} onChange={(officeExtraMinutes) => put('commute', { officeExtraMinutes })} />
+          </div>
+        </fieldset>
       </Panel>
 
       <Panel title="Giorni della prova">
@@ -462,7 +534,7 @@ function Tragitto({ s, set, put }: Edit) {
       </Panel>
 
       <Panel title="Mezzi">
-        <Checks legend={L('commute.modes')} hint="Scegline almeno uno." options={MODES.map((m) => [m, MODE_LABEL[m]] as const)} value={c.modes} onChange={(modes) => put('commute', { modes })} />
+        <Checks legend={L('commute.modes')} hint="Scegline almeno uno. Frecce e Intercity di solito vogliono un biglietto a parte: per questo all'inizio sono spenti." options={MODES.map((m) => [m, MODE_LABEL[m]] as const)} value={c.modes} onChange={(modes) => put('commute', { modes })} />
         <div className="fields">
           <LinesField label={L('commute.excludedLines')} hint="Il nome della linea come appare negli orari." value={c.excludedLines} onChange={(excludedLines) => put('commute', { excludedLines })} />
           <LinesField label={L('commute.excludedOperators')} value={c.excludedOperators} onChange={(excludedOperators) => put('commute', { excludedOperators })} />
@@ -471,6 +543,10 @@ function Tragitto({ s, set, put }: Edit) {
 
       <Panel title="Cambi, cammino e attese">
         <div className="fields">
+          <SelectField label={L('commute.preference')} hint="Quale mostrare, tra quelli che rispettano i tuoi limiti." value={c.preference} onChange={(preference) => put('commute', { preference })}
+            options={[['fastest', 'Il più veloce'], ['transfers', 'Quello con meno cambi'], ['walk', 'Quello con meno cammino']]} />
+          <SelectField label={L('commute.walkSpeed')} hint="Cambia i minuti calcolati a piedi." value={c.walkSpeed} onChange={(walkSpeed) => put('commute', { walkSpeed })}
+            options={[['slow', 'Con calma (passo lento)'], ['normal', 'Passo normale'], ['fast', 'Passo veloce']]} />
           <NumField label={L('commute.maxTransfers')} min={0} max={10} value={c.maxTransfers} onChange={(maxTransfers) => put('commute', { maxTransfers })} />
           <NumField label={L('commute.maxWalkTotalMinutes')} min={0} max={180} value={c.maxWalkTotalMinutes} onChange={(maxWalkTotalMinutes) => put('commute', { maxWalkTotalMinutes })} />
           <NumField label={L('commute.maxWalkLegMinutes')} min={0} max={120} value={c.maxWalkLegMinutes} onChange={(maxWalkLegMinutes) => put('commute', { maxWalkLegMinutes })} />
@@ -488,6 +564,18 @@ function Tragitto({ s, set, put }: Edit) {
             note={c.onUnknown === 'exclude' ? 'Attenzione: gli annunci non ancora controllati risultano esclusi e la ricerca non ne calcola il tragitto. Meglio «Da chiarire».' : undefined} />
         </div>
       </Panel>
+
+      <details className="panel fine">
+        <summary>Regolazioni fini: sede dell'ufficio e date senza orari</summary>
+        <div className="fields">
+          <SelectField label={L('commute.destinationByName')} value={c.destinationByName} onChange={(destinationByName) => put('commute', { destinationByName })}
+            hint={c.destinationByName === 'clarify' ? "Se la sede è stata cercata con il nome del datore, va confermata nella scheda dell'annuncio." : 'Se con quel nome risulta un solo posto, lo prendo per buono. Può non essere l\'ufficio giusto.'}
+            options={[['clarify', 'La confermo io'], ['accept', "Va bene se c'è un solo posto"]]} />
+          <SelectField label={L('commute.outsideCoverage')} value={c.outsideCoverage} onChange={(outsideCoverage) => put('commute', { outsideCoverage })}
+            hint={c.outsideCoverage === 'nearest' ? 'Se gli orari di qualche compagnia non arrivano a quella data, ne provo una vicina e te lo scrivo.' : "Tengo la data: il risultato resta da chiarire."}
+            options={[['nearest', 'Prova una data vicina'], ['keep', 'Tieni la data scelta']]} />
+        </div>
+      </details>
     </>
   );
 }

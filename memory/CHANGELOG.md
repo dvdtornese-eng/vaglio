@@ -16,3 +16,7 @@
   fonte). Le piste di un datore escluso o con dati dichiarati fuori criterio risultano escluse.
 - 2026-12-23 — Pubblicazione: il caricamento FTPS verifica anche il certificato di Aruba intestato all'hosting e ne fissa la
   chiave; tolta l'azione di terzi. L'interruttore accetta «SI» maiuscolo.
+- 2026-12-23 — Tragitti: corretti gli errori trovati con ricerche vere (orari di alcuni gestori che finiscono prima della
+  data di prova, sede presa a caso cercando il nome del datore, cammino fermato a 15 minuti, «treno» che comprendeva la
+  metropolitana, 390 px con la tabella schiacciata). Nuove regolazioni: orari per giorno, flessibilità, non prima di /
+  a casa entro, passo, minuti aggiunti, preferenza del percorso, lunga percorrenza, sede da confermare.
