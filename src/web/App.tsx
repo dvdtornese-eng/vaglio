@@ -63,7 +63,7 @@ function Frame() {
   }, [app.prefs]);
 
   const views: Record<string, ReactNode> = {
-    oggi: <Oggi />, annunci: <Opportunita />, annuncio: <Dettaglio id={ui.arg ?? ''} />, candidature: <Candidature />,
+    oggi: <Oggi />, annunci: <Opportunita />, annuncio: <Dettaglio id={ui.arg ?? ''} />, candidature: <Candidature id={ui.arg} />,
     report: <Reports id={ui.arg} />, criteri: <Criteri section={ui.arg} />, fonti: <Fonti />,
   };
   const strip = ui.page === 'annuncio' && app.opportunities.some((o) => o.id === ui.arg);
