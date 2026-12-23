@@ -22,6 +22,15 @@ const CUR = String.raw`(?:€|eur\b|euro\b)`;
 const SEP = String.raw`\s*(?:-|–|—|to|a|e|and|/)\s*`;
 const SALARY_CUE = String.raw`(?:\bral\b|retribuzione|stipendio|salary|compensation|pay range|annual base)`;
 
+const OTHER_MONEY = /\b(?:budget|fatturato|revenues?|turnover|raised|fondi|investiment\w*|investments?|donazion\w*|donations?|funding|portafoglio|portfolio|spes[ae]|spend|valore|deals?|premi[oi]?|bonus|welfare|rimbors\w*)\b/i;
+
+/** La cifra senza etichetta parla d'altro: la stessa frase, prima, nomina un budget, un fatturato, un premio… */
+function notPay(text: string, index: number, length: number): boolean {
+  const before = text.slice(Math.max(0, index - 80), index).split(/[\n;!?]|\.\s/).pop()!;
+  if (new RegExp(SALARY_CUE, 'i').test(before)) return false;
+  return OTHER_MONEY.test(before) || /^\s*(?:di |in |of )?(?:budget|fatturato|donazion|donations)/i.test(text.slice(index + length));
+}
+
 export function extractSalary(text: string): Fact<Salary> {
   const patterns: { re: RegExp; kind: 'range' | 'min' | 'max' | 'one' }[] = [
     { re: new RegExp(`${SALARY_CUE}[^\\n\\d]{0,40}?${CUR}?\\s?${NUM}\\s?${CUR}?${SEP}${CUR}?\\s?${NUM}`, 'i'), kind: 'range' },
@@ -32,7 +41,8 @@ export function extractSalary(text: string): Fact<Salary> {
     { re: new RegExp(`${SALARY_CUE}[^\\n\\d]{0,20}?${CUR}?\\s?${NUM}`, 'i'), kind: 'one' },
   ];
   for (const { re, kind } of patterns) {
-    const m = text.match(re);
+    // senza «RAL» o simili davanti, una coppia di cifre può essere un budget: si passa alla successiva
+    const m = [...text.matchAll(new RegExp(re, 'gi'))].find((x) => new RegExp(SALARY_CUE, 'i').test(x[0]) || !notPay(text, x.index, x[0].length));
     if (!m) continue;
     const k2 = kind === 'range' ? m[4] : undefined;
     let a = amount(m[1]!, m[2] ?? k2);
@@ -83,17 +93,22 @@ function days(text: string, place: string, compound: string): { m: RegExpMatchAr
 export function extractWorkMode(text: string, workplace: Listing['workplace']): Pick<Extraction, 'officeDays' | 'remoteDays' | 'workLabel'> {
   const office = days(text, OFFICE, String.raw`(?:office|in[- ]office|on[- ]?site)`);
   const home = days(text, HOME, String.raw`(?:remote|wfh|home[- ](?:working|office)|work[- ]from[- ]home)`);
-  const officeDays: Fact<number> = office && office.n <= 7 ? found(office.n, text, office.m, office.soft ? 'unknown' : 'confirmed') : none();
+  // due numeri diversi nello stesso testo (un primo periodo in sede, poi il regime) non confermano nessuno dei due
+  const stated = [...text.matchAll(new RegExp(`\\b${N}\\s*${DAYS}${WEEK}\\s+${OFFICE}`, 'gi'))].map((m) => toNum(m[1]!));
+  const conflicting = new Set(stated).size > 1;
+  const officeDays: Fact<number> = office && office.n <= 7 ? found(office.n, text, office.m, conflicting ? 'conflicting' : office.soft ? 'unknown' : 'confirmed') : none();
   const remoteDays: Fact<number> = home && home.n <= 7 ? found(home.n, text, home.m, home.soft ? 'unknown' : 'confirmed') : none();
-  const full = first(text, [/\bfull[- ]remote\b/i, /\b100\s?% (?:da )?remot[oe]\b/i, /\b(?:completamente|totalmente|interamente) (?:da remoto|in smart ?working)\b/i, /\bfully remote\b/i]);
+  // «non è un ruolo full remote» non dice che il ruolo è da remoto
+  const affirmed = text.replace(/\b(?:non|not|no)\s+(?:(?:è|sarà|si tratta di|prevediamo|previsto|prevista|is|a|an|un|una|il|lavoro|ruolo|posizione|role|position|the)\s+){0,4}(?:full(?:y)?[- ]remote|100\s?% (?:da )?remot[oe])/gi, ' ');
+  const full = first(affirmed, [/\bfull[- ]remote\b/i, /\b100\s?% (?:da )?remot[oe]\b/i, /\b(?:completamente|totalmente|interamente) (?:da remoto|in smart ?working)\b/i, /\bfully remote\b/i]);
   const onsite = first(text, [/\b(?:full|100\s?%) on[- ]?site\b/i, /\b(?:5|cinque) giorni (?:su 5 )?in (?:ufficio|sede|presenza)\b/i, /\bfully on[- ]?site\b/i, /\bno (?:smart ?working|remote)\b/i]);
   // "completamente in smart working" è remoto pieno: quelle parole non valgono anche come indizio di ibrido.
-  const rest = full ? text.replace(full[0], ' ') : text;
+  const rest = full ? affirmed.replace(full[0], ' ') : affirmed;
   const hybrid = /\b(ibrid[oa]|hybrid|smart ?working|lavoro agile)\b/i.test(rest) || workplace === 'hybrid';
 
   if (office || home) return { officeDays, remoteDays, workLabel: 'days_stated' };
   if (onsite) return { officeDays: found(5, text, onsite), remoteDays: found(0, text, onsite), workLabel: 'onsite' };
-  if (full && !hybrid) return { officeDays: found(0, text, full), remoteDays: found(5, text, full), workLabel: 'full_remote' };
+  if (full && !hybrid) return { officeDays: found(0, affirmed, full), remoteDays: found(5, affirmed, full), workLabel: 'full_remote' };
   if (hybrid) return { officeDays, remoteDays, workLabel: 'hybrid' };
   if (workplace === 'remote') return { officeDays: { value: 0, state: 'confirmed', excerpt: 'La fonte indica: remoto' }, remoteDays, workLabel: 'full_remote' };
   if (workplace === 'onsite') return { officeDays: { value: 5, state: 'inferred', excerpt: 'La fonte indica: in sede' }, remoteDays, workLabel: 'onsite' };
