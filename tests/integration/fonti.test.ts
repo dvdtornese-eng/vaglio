@@ -81,6 +81,23 @@ describe('connettori', () => {
     expect(hidden.salary).toBeNull();
   });
 
+  it('una bacheca grande si legge; oltre il limite è un errore, non un elenco vuoto', () => {
+    const w = world();
+    const board = (megabytes: number) => JSON.stringify({ jobs: [{ id: 1, title: 'Buyer', absolute_url: 'https://lavoro.example.com/1', content: 'x'.repeat(megabytes * 1_000_000) }] });
+    w.serve({ 'https://boards-api.greenhouse.io/': board(16) });
+    expect(w.php(`[$a] = vg_leggi_fonte(['tipo' => 'greenhouse', 'codice' => 'zorblat', 'nome' => 'Zorblat'], fn() => false); return count($a);`)).toBe(0);
+    expect(w.read('greenhouse').errore).toBeUndefined();
+    w.serve({ 'https://boards-api.greenhouse.io/': board(33) });
+    expect(w.read('greenhouse').errore).toMatch(/troppo grande/);
+  });
+
+  it('il server riconosce gli stessi annunci chiusi', () => {
+    const w = world();
+    const closed = (text: string) => w.php(`require_once 'public/lib/pagina.php'; return vg_dice_chiuso(${JSON.stringify(text)});`);
+    expect(closed('Application is now closed for this role, please view other opportunities.')).toBe(true);
+    expect(closed('Application is now closed for this role please view other opportunities')).toBe(false);
+  });
+
   it.each<[string, string, string | number]>([
     ['greenhouse', 'https://boards-api.greenhouse.io/', '{"error":"changed"}'],
     ['workable', 'https://www.workable.com/', '{}'],

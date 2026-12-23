@@ -55,7 +55,10 @@ function vg_scarica(#[\SensitiveParameter] string $url, array $intestazioni = []
         file_put_contents("$finta/richieste.log", vg_enc([$url, $invio]) . "\n", FILE_APPEND);
         foreach ($mappa as $inizio => $file) {
             if (str_starts_with($url, $inizio) && str_starts_with($file, 'stato:')) return ['stato' => (int) substr($file, 6), 'corpo' => '', 'url' => $url];
-            if (str_starts_with($url, $inizio)) return ['stato' => 200, 'corpo' => (string) file_get_contents("$finta/$file"), 'url' => $url];
+            if (str_starts_with($url, $inizio)) {
+                $corpo = (string) file_get_contents("$finta/$file");
+                return strlen($corpo) > $massimo ? ['stato' => 413, 'corpo' => '', 'url' => $url] : ['stato' => 200, 'corpo' => $corpo, 'url' => $url];
+            }
         }
         return ['stato' => 404, 'corpo' => '', 'url' => $url];
     }

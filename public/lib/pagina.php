@@ -33,7 +33,9 @@ const VG_CHIUSO = [
     'candidature (?:sono )?(?:state )?chiuse',
     'non (?:si )?accett(?:iamo|ano) più (?:nuove )?candidature',
     'no longer accepting (?:new )?applications',
-    'applications (?:are |have )?(?:now )?closed',
+    'applications (?:for this (?:role|position|job|vacancy) )?(?:are |have )?(?:now )?(?:been )?closed',
+    // al singolare serve il verbo; «closed for this role please…» senza virgola è il riquadro di un altro annuncio
+    'application (?:for this (?:role|position|job|vacancy) )?(?:is|has been) (?:now )?closed(?! for this (?:role|position|job|vacancy) [a-z])',
     '(?:position|vacancy|job|role) (?:has (?:now |already )?been|is (?:now |already )?) ?(?:filled|closed)',
     '(?:position|job|role|vacancy|posting|opportunity) is no longer (?:available|open|active)',
     '(?:we are|we.re) no longer hiring',

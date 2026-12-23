@@ -2,6 +2,8 @@
 
 ## 0.1.0 (in lavorazione)
 
+- 2026-12-23 — Corretti: una pagina con «Application is now closed for this role» risultava aperta; le bacheche oltre 12 MB
+  non si leggevano (ora fino a 32 MB, provate tre vere da 12-15 MB).
 - 2026-12-23 — Primo impianto: dominio, server PHP, interfaccia, skill.
 - 2026-12-23 — Documentazione, flussi CI, controllo di riservatezza.
 - 2026-12-23 — Corrette 23 regole trovate dalle prove; nuova interfaccia con barra a schede, setaccio e prova dei

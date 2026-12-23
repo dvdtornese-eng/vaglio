@@ -13,9 +13,10 @@ const VG_MAX_DETTAGLI = 40; // annunci letti uno per uno (SmartRecruiters) in un
 
 function vg_codice_valido(string $c): bool { return (bool) preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/', $c) && !str_contains($c, '..'); }
 
-function vg_scarica_bacheca(string $url, string $formato): string
+function vg_scarica_bacheca(string $url, string $formato, int $massimo): string
 {
-    $r = vg_scarica($url, ["Accept: $formato"], 12_000_000, 25);
+    $r = vg_scarica($url, ["Accept: $formato"], $massimo, 25);
+    if ($r['stato'] === 413) vg_errore('La bacheca è troppo grande da leggere.', 502);
     if ($r['stato'] === 404) vg_errore('Bacheca non trovata: controlla il codice.', 404);
     if ($r['stato'] === 429) vg_errore('La bacheca ha ricevuto troppe richieste: riprova più tardi.', 429);
     if ($r['stato'] !== 200) vg_errore('La bacheca non risponde (' . ($r['stato'] ?: 'nessuna connessione') . ').', 502);
@@ -24,7 +25,9 @@ function vg_scarica_bacheca(string $url, string $formato): string
 
 function vg_scarica_json(string $url): mixed
 {
-    $d = json_decode(vg_scarica_bacheca($url, 'application/json'), true);
+    // le bacheche grandi mandano 12-16 MB in un colpo solo; 32 MB decodificati stanno in meno di 128 MB
+    @ini_set('memory_limit', '256M');
+    $d = json_decode(vg_scarica_bacheca($url, 'application/json', 32_000_000), true);
     if (!is_array($d)) vg_errore('Risposta della bacheca non leggibile.', 502);
     return $d;
 }
@@ -32,7 +35,7 @@ function vg_scarica_json(string $url): mixed
 /** XML non fidato: niente DTD (e quindi niente entità), niente rete. */
 function vg_scarica_xml(string $url, string $radice): SimpleXMLElement
 {
-    $testo = vg_scarica_bacheca($url, 'application/xml, text/xml');
+    $testo = vg_scarica_bacheca($url, 'application/xml, text/xml', 12_000_000);
     $prima = libxml_use_internal_errors(true);
     // un byte nullo vuol dire UTF-16, dove «<!DOCTYPE» non si vedrebbe
     $x = !str_contains($testo, "\0") && stripos($testo, '<!DOCTYPE') === false ? simplexml_load_string($testo, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA) : false;
