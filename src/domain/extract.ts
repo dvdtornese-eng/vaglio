@@ -1,3 +1,4 @@
+import { closedPhrase, expiryTime, writtenDeadline } from './closed.ts';
 import { excerptAround, fold } from './text.ts';
 import type { ContractKind, Extraction, Fact, Listing, Salary } from './types.ts';
 
@@ -115,56 +116,86 @@ const FREELANCE_OFFER = [
 ].map((source) => new RegExp(source, 'i'));
 const FREELANCE_TITLE = /\b(?:partita iva|p\.iva|freelance|contractor)\b(?!\s+(?:manager|coordinator|relations|management))/i;
 
+const KINDS: [ContractKind, RegExp][] = [
+  // «early stage», «stage gate», «stage manager» non sono tirocini
+  ['internship', /(?<!\b(?:early|growth|late|seed|multi)[- ])\b(stage(?![- ](?:gate|manager))|stagista|tirocinio|tirocinante|internship|intern)\b/i],
+  ['freelance', /\b(partita iva|p\.iva|freelance|contractor)\b/i],
+  ['fixed_term', /\b(tempo determinato|contratto a termine|fixed[- ]term|temporary contract|sostituzione (?:di )?maternit[aà]|maternity cover|contratto(?: di lavoro)? (?:di|della durata di) \d+ mesi)\b/i],
+  ['permanent', /\b(tempo indeterminato|permanent (?:contract|position|role)|indeterminato)\b/i],
+];
+// Lo stage si dice anche senza la parola «contratto».
+const INTERNSHIP_OFFER = /\b(?:percorso|inserimento|inseriment[oi]|contratto|proposta|offriamo(?: uno?)?) (?:di |in |uno )?(?:stage|tirocinio)\b|\b(?:inserire|inserimento|assumere) (?:in )?(?:stage|tirocinio)\b|\b(?:stage|tirocinio) (?:extracurriculare|curriculare|formativo|retribuito)\b/i;
+// Un indeterminato promesso per dopo non è il contratto offerto.
+const LATER = /\b(?:possibilit[aà]|prospettiva|finalizzat[oa]|in vista|poi|successiv\w*|trasformazione|conversione|potential|possibility|with a view|leading to)(?!\p{L})[^.;\n]{0,70}?\b(?:indeterminato|permanent(?: (?:contract|position|role))?)\b/giu;
+
 function extractContract(title: string, text: string, type: string | null): Fact<ContractKind> {
-  const rules: [ContractKind, RegExp][] = [
-    ['internship', /\b(stage|tirocinio|internship|intern)\b/i],
-    ['freelance', /\b(partita iva|p\.iva|freelance|contractor)\b/i],
-    ['fixed_term', /\b(tempo determinato|fixed[- ]term|temporary contract|sostituzione (?:di )?maternit[aà]|maternity cover)\b/i],
-    ['permanent', /\b(tempo indeterminato|permanent (?:contract|position|role)|indeterminato)\b/i],
-  ];
   // Il tipo dichiarato dalla fonte conta, ma "full time" non dice la durata.
-  if (type) for (const [kind, re] of rules) { const m = type.match(re); if (m) return found(kind, type, m); }
+  if (type) for (const [kind, re] of KINDS) { const m = type.match(re); if (m) return found(kind, type, m); }
   if (type && /\bpermanent\b/i.test(type)) return { value: 'permanent', state: 'confirmed', excerpt: type };
-  const lead = text.match(/\b(contratto|contract)[^.\n]{0,60}/i)?.[0] ?? '';
-  for (const [kind, re] of rules) {
+  const now = text.replace(LATER, (m) => ' '.repeat(m.length));
+  const clause = now.match(/\b(contratto|contract)[^.;\n]{0,60}/i)?.[0] ?? '';
+  const durations = (source: string) => KINDS.slice(2).flatMap(([kind, re]) => { const m = source.match(re); return m ? [{ kind, m }] : []; });
+  for (const [kind, re] of KINDS) {
     if (kind === 'freelance') {
       const inTitle = title.match(FREELANCE_TITLE);
       if (inTitle) return found(kind, title, inTitle);
       const offer = first(text, FREELANCE_OFFER);
       if (offer) return found(kind, text, offer);
-      continue;
+    } else if (kind === 'internship') {
+      const m = title.match(re) ?? clause.match(re);
+      if (m) return found(kind, m.input!, m);
+      // «gestirai l'inserimento in stage»: se la frase del contratto dice altro, vale quella
+      const offer = durations(clause).length ? null : text.match(INTERNSHIP_OFFER);
+      if (offer) return found(kind, text, offer);
     }
-    const source = kind === 'internship' ? lead : text;
-    const m = source.match(re);
-    if (m) return found(kind, source, m);
+  }
+  // Ciò che dice la frase del contratto vale più di un cenno altrove («il team ha colleghi a tempo determinato»).
+  for (const source of [clause, now]) {
+    const hits = durations(source);
+    if (hits.length === 1) return found(hits[0]!.kind, source, hits[0]!.m);
+    // due durate diverse: non si sceglie, si mostra il passo e si chiede di chiarire
+    if (hits.length > 1) return { value: null, state: 'conflicting', excerpt: excerptAround(source, hits[0]!.m.index!, hits[0]!.m[0].length) };
   }
   return none();
 }
 
 const flag = (text: string, res: RegExp[]): Fact<true> => { const m = first(text, res); return m ? found(true as const, text, m) : none(); };
 
-// "until the position is filled" dice che si assume ancora: va tolto prima di cercare i segnali di chiusura.
-const UNTIL_FILLED = /\b(?:until|till|once|when|before|after)\s+(?:(?:the|this|our|a)\s+)?(?:position|vacancy|job|role)\s+(?:has been|is)\s+(?:filled|closed)/gi;
-
 // Nella descrizione solo una dichiarazione esplicita: "join our talent community" è spesso il piè di pagina di un annuncio vero.
 function extractSpontaneous(listing: Listing): Fact<true> {
-  const inTitle = flag(listing.title, [/candidatur[ae] spontane[ae]|spontaneous application|open application|talent (?:community|pool|network)|general application|(?:don'?t|do not|didn'?t) (?:see|find) (?:what|the (?:right )?(?:role|job|position))|non trovi (?:la posizione|quello)/i]);
+  // «Talent Community Manager» è un ruolo vero: dopo quelle parole non deve seguire il nome di un mestiere
+  const inTitle = flag(listing.title, [/candidatur[ae] spontane[ae]|auto-?candidatur[ae]|candidat[ei] spontaneamente|invia(?:ci)? (?:il )?(?:tuo )?(?:cv|curriculum)/i,
+    /(?:spontaneous|unsolicited|open|general) application(?!s? (?:developer|engineer|manager|specialist))|expression of interest/i,
+    /talent (?:community|pool|network)(?!\s+(?:manager|specialist|lead|coordinator|director|officer|partner))/i,
+    /(?:don'?t|do not|didn'?t) (?:see|find) (?:what|the (?:right )?(?:role|job|position))|non trovi (?:la posizione|quello)/i]);
   return inTitle.value ? inTitle : flag(listing.description, [/questa (?:è|e) una candidatura spontanea/i]);
 }
 
+// «laurea non richiesta», «diploma o laurea», «a degree is not required»: la laurea non è un requisito.
+const NO_DEGREE = /\blaurea\b[^.\n]{0,20}\bnon\b[^.\n]{0,20}(?:richiest|necessari|obbligatori|requisito)|\bnon (?:è |e )?(?:richiest|necessari|obbligatori)[^.\n]{0,25}\blaurea\b|\bdiploma\b\s*(?:o|e\/o|oppure|\/)\s*(?:la )?laurea|\blaurea\b\s*(?:o|e\/o|oppure|\/)\s*diploma|\bdegree\b[^.\n]{0,30}\bnot (?:required|necessary|needed)|\bno (?:university )?degree\b/i;
+const degree = (text: string): Fact<true> => NO_DEGREE.test(text) ? none() : flag(text, [
+  /\blaurea\b[^.\n]{0,60}(?:richiesta|necessaria|obbligatoria|requisito)/i,
+  /(?:richiesta|richiediamo|requisiti?)[^.\n]{0,60}\blaurea\b/i,
+  /(?:degree|bachelor|master['’]?s(?: degree)?|master degree)[^.\n]{0,60}(?:required|is a must)/i,
+  /(?:required|must have)[^.\n]{0,60}(?:degree|bachelor)/i,
+]);
+
 export function extract(listing: Listing, now = new Date()): Extraction {
   const text = `${listing.title}\n${listing.description}`;
-  const expired = listing.validThrough && Date.parse(listing.validThrough) < now.getTime();
-  const closed = expired
-    ? { value: true as const, state: 'confirmed' as const, excerpt: `Scadenza indicata: ${listing.validThrough}` }
-    : flag(text.replace(UNTIL_FILLED, ' '), [/posizione (?:è )?(?:stata )?chiusa/i, /annuncio (?:è )?(?:scaduto|chiuso|non [eè] pi[uù] (?:disponibile|attivo|online))/i, /offerta (?:è )?scaduta/i, /selezione (?:è )?(?:chiusa|conclusa|terminata)/i, /no longer accepting applications/i, /(?:position|vacancy|job|role) (?:has been|is) (?:filled|closed)/i, /this job is no longer (?:available|open)/i]);
+  const deadline = writtenDeadline(text);
+  const saysClosed = closedPhrase(text);
+  const closed: Fact<true> = listing.validThrough && expiryTime(listing.validThrough) < now.getTime()
+    ? { value: true, state: 'confirmed', excerpt: `Scadenza indicata: ${listing.validThrough}` }
+    : saysClosed ? found(true as const, text, saysClosed)
+    : deadline && expiryTime(deadline.date) < now.getTime() ? found(true as const, text, deadline.match)
+    : none();
   return {
     salary: listing.salary ? { value: listing.salary, state: 'confirmed', excerpt: 'Dato strutturato della fonte' } : extractSalary(text),
     ...extractWorkMode(text, listing.workplace),
     contract: extractContract(listing.title, text, listing.employmentType),
     closedSignal: closed,
     spontaneous: extractSpontaneous(listing),
-    degreeRequired: flag(text, [/\blaurea\b[^.\n]{0,60}(?:richiesta|necessaria|obbligatoria|requisito)/i, /(?:richiesta|richiediamo|requisiti?)[^.\n]{0,60}\blaurea\b/i, /(?:degree|bachelor|master)[^.\n]{0,60}(?:required|is a must)/i, /(?:required|must have)[^.\n]{0,60}(?:degree|bachelor)/i]),
+    degreeRequired: degree(text),
     anonymousClient: flag(text, [/(?:per|for) (?:un |una |a |an |our )?(?:importante |nostro |nostra |prestigios[oa] )?(?:cliente|client)\b/i, /(?:il )?nostro cliente/i, /our client\b/i, /azienda cliente/i]),
     agency: /\b(agenzia (?:di )?(?:comunicazione|pr|marketing)|(?:pr|communications?|marketing|creative) agency)\b/i.test(fold(text)),
   };

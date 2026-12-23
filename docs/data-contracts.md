@@ -49,7 +49,8 @@ ricontrollati per giro; con SmartRecruiters 40 dettagli per fonte a passo.
 
 ## Forme principali
 
-- `Listing`: `provider` (`greenhouse`, `lever`, `lever-eu`, `ashby`, `smartrecruiters`, `adzuna`,
+- `Listing`: `provider` (`greenhouse`, `lever`, `lever-eu`, `ashby`, `smartrecruiters`, `workable`,
+  `personio`, `teamtailor`, `pinpoint`, `adzuna`,
   `jooble`, `page`, `manual`),
   `sourceJobId`, `url`, `title`, `employer`, `publisher`, `location`, `description`, `publishedAt`, `updatedAt`,
   `salary {min,max,currency,period}`, `workplace`, `employmentType`, `validThrough`.

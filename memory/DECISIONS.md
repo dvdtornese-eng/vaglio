@@ -16,3 +16,11 @@ Scartato: riscrivere le regole in PHP (due verità). Costo: i dati di chi lo acc
 Scelta dell'utente del progetto. Sono fonti con la chiave di ognuno, senza costi. Un estratto non prova che il posto sia
 aperto: esito `discovered`, mai promosso in automatico. Scartati Brave Search (a pagamento) e la lettura di LinkedIn o
 Indeed (esclusa).
+
+## 2026-12-23: solo bacheche con accesso pubblico documentato
+
+Aggiunte Workable, Personio, Teamtailor (RSS) e Pinpoint, ognuna con la documentazione del fornitore. Lasciate fuori:
+Recruitee (dal 10 febbraio 2027 vuole una chiave che ha solo il datore), Rippling (chiede un piano a pagamento del datore
+e non documenta il titolo), BambooHR, Breezy, JOIN, Homerun, Jobylon, Comeet, Zoho, Factorial (chiave del datore),
+Workday e InRecruiting (nessun accesso documentato: restano l'aggiunta con link). InPA è riusabile (CC-BY) ma va letto
+dalla pagina: da valutare a parte.

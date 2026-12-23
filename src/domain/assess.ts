@@ -149,7 +149,8 @@ export function assess(o: Opportunity, ctx: AssessContext): Assessment {
   if (kind) {
     const ok = s.contract.accepted.includes(kind);
     add('contract', 'Contratto', ok ? 'pass' : 'fail', s.contract.onMismatch, ok ? 'Tipo di contratto accettato' : 'Tipo di contratto non accettato', x.contract.excerpt);
-  } else add('contract', 'Contratto', 'unknown', s.contract.onUnknown, 'Durata del contratto non indicata');
+  } else add('contract', 'Contratto', 'unknown', s.contract.onUnknown,
+    x.contract.state === 'conflicting' ? 'Il testo indica due durate di contratto diverse' : 'Durata del contratto non indicata', x.contract.excerpt);
 
   const where = o.overrides.location ?? l.location;
   if (s.location.accepted.length) {
