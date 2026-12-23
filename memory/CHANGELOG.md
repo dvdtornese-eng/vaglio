@@ -20,3 +20,7 @@
   «Da fare», vista a elenco e ricerca; domande al recruiter per i dati mancanti, con la risposta che corregge l'annuncio e
   lo fa rigiudicare; testi pronti da copiare. Corretto: un annuncio tolto lasciava la candidatura al numero poi riusato;
   due datori anonimi con lo stesso titolo si fondevano in bacheca.
+- 2026-12-23 — Revisione indipendente: sul sito ospite un id riusato non eredita i dati di un account eliminato;
+  retribuzioni non più confuse con budget e bonus; giorni in ufficio contraddittori o full remote negato non più
+  confermati; datore anonimo sugli aggregatori; candidatura senza ruolo da riconciliare
+  (`tests/unit/review.test.ts`).
