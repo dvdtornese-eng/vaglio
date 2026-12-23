@@ -95,6 +95,7 @@ const SINGLE: [string[], string][] = [
   [['p'], 'Prova i criteri'],
   [['n'], 'Aggiungi un annuncio'],
   [['s'], 'Cerca adesso nelle fonti'],
+  [['f'], 'Tutto schermo, e per uscirne (anche Esc)'],
   [['j'], 'Annuncio successivo, nella pagina Annunci'],
   [['k'], 'Annuncio precedente'],
   [['g', 'o'], 'Vai a Oggi'],

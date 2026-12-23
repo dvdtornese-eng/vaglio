@@ -3,11 +3,12 @@ import { useApp } from './store.tsx';
 import { go, useUi, UiProvider } from './ui-state.tsx';
 import { useCommands, viewCommand, PAGES } from './commands.ts';
 import { Ribbon } from './Ribbon.tsx';
-import { CommandSheet, ListingStrip, Nav, TopBar } from './Nav.tsx';
+import { CommandSheet, FullScreenExit, ListingStrip, Nav, TopBar } from './Nav.tsx';
 import { Palette } from './Palette.tsx';
 import { AddDialog, DeleteDialog, HelpDialog } from './Dialogs.tsx';
 import { Toasts } from './Toasts.tsx';
 import { usePhone } from './phone.ts';
+import { isFullScreen, setFullScreen } from './screen.ts';
 import { later, preloadViews } from './later.tsx';
 import { TrialBar, TrialPanel } from './TrialPanel.tsx';
 import { Oggi } from './views/Oggi.tsx';
@@ -50,7 +51,11 @@ function useShortcuts() {
       if (e.defaultPrevented || ui.dialog || e.ctrlKey || e.metaKey || e.altKey) return;
       // un menu aperto si prende i suoi tasti, Esc compreso
       if (document.querySelector('[popover]:popover-open')) return;
-      if (e.key === 'Escape') { if (ui.trialOpen) ui.setTrialOpen(false); return; }
+      if (e.key === 'Escape') {
+        if (ui.trialOpen) ui.setTrialOpen(false);
+        else if (isFullScreen()) void setFullScreen(false);
+        return;
+      }
       if (!ui.singleKeys || typing(e.target)) return;
       if (goAt && Date.now() - goAt < 1500) {
         goAt = 0;
@@ -65,6 +70,7 @@ function useShortcuts() {
       else if (e.key === 'p') run('prova');
       else if (e.key === 'n') run('aggiungi');
       else if (e.key === 's') run('cerca');
+      else if (e.key === 'f') run('schermo-intero');
     };
     window.addEventListener('keydown', on);
     return () => window.removeEventListener('keydown', on);
@@ -119,6 +125,7 @@ function Frame() {
       </div>
       {ui.trialOpen && <TrialPanel />}
       <ListingStrip />
+      <FullScreenExit />
       <Toasts />
       <p className="sr-only" role="status">{ui.said}</p>
       {ui.dialog === 'palette' && <Palette />}

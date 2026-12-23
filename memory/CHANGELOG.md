@@ -2,6 +2,8 @@
 
 ## 0.1.0 (in lavorazione)
 
+- 2026-12-23 — Tutto schermo: pulsante nel nastro e nella barra del telefono, tasto `f`. Dove il browser non lo concede
+  (iPhone) spariscono le barre in alto e si chiede al sito di togliere le sue.
 - 2026-12-23 — Corretti: una pagina con «Application is now closed for this role» risultava aperta; le bacheche oltre 12 MB
   non si leggevano (ora fino a 32 MB, provate tre vere da 12-15 MB).
 - 2026-12-23 — Primo impianto: dominio, server PHP, interfaccia, skill.

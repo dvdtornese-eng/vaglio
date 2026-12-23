@@ -8,7 +8,7 @@ const root = () => document.documentElement;
 const matches = (q: string) => matchMedia(q).matches;
 const still = () => matches('(prefers-reduced-motion: reduce)');
 /** Aperta dalla schermata Home: mancano la barra del browser, «ricarica» e il trascina per aggiornare. */
-const installed = () => matches('(display-mode: standalone)') || (navigator as { standalone?: boolean }).standalone === true;
+export const installed = () => matches('(display-mode: standalone)') || (navigator as { standalone?: boolean }).standalone === true;
 const TEXT_FIELD = 'textarea, select, input:not([type=checkbox], [type=radio], [type=range], [type=button], [type=submit], [type=file])';
 
 /* ---------- passaggio tra le pagine ---------- */
