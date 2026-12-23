@@ -9,7 +9,9 @@ export interface ReportRef { id: string; localDate: string; version: number; cre
 export interface ServerState {
   ok: boolean; authenticated: boolean; setup?: boolean; standalone?: boolean; csrf: string;
   settingsVersion: number; settings: unknown; prefs: unknown;
-  items: StoredItem[]; applications: ApplicationEvent[]; sources: Source[]; services?: Record<Aggregator, boolean>; reports: ReportRef[]; run: Run | null;
+  items: StoredItem[]; applications: ApplicationEvent[];
+  /** Seguito di ogni candidatura, per chiave: si legge con parseFollowUp. */
+  followUps: Record<string, unknown>; sources: Source[]; services?: Record<Aggregator, boolean>; reports: ReportRef[]; run: Run | null;
 }
 
 /** Il contratto con il server (public/api.php). La demo ne ha uno in memoria con le stesse azioni. */

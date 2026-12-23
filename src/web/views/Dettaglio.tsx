@@ -5,7 +5,9 @@ import {
   type ApplicationStatus, type ContractKind, type DirectionCheck, type Gate, type Opportunity, type Overrides,
 } from '../../domain/types.ts';
 import { useCommands } from '../commands.ts';
+import { useListingFollowUp } from '../followup.ts';
 import { Icon } from '../icons.tsx';
+import { RecruiterQuestions } from '../RecruiterQuestions.tsx';
 import { CommandButton } from '../Ribbon.tsx';
 import { tidy } from '../sieve.ts';
 import { useApp, type Place } from '../store.tsx';
@@ -105,6 +107,7 @@ function Sheet({ o }: { o: Opportunity }) {
             </ul>
           </section>
           <Gates gates={a.gates} />
+          <RecruiterQuestions o={o} />
           <Commute o={o} />
           <Changes o={o} />
           <section className="panel" aria-labelledby="testo">
@@ -257,6 +260,7 @@ function Application({ o }: { o: Opportunity }) {
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState(false);
   const history = app.server.applications.filter((x) => x.opportunityId === o.id).sort((x, y) => y.createdAt.localeCompare(x.createdAt));
+  const { application } = useListingFollowUp(o);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -273,6 +277,7 @@ function Application({ o }: { o: Opportunity }) {
     <section className="panel" aria-labelledby="candidatura">
       <h2 id="candidatura">La tua candidatura</h2>
       <p className="sub">Vaglio non invia niente a nessuno: qui annoti solo a che punto sei.</p>
+      {application && <p><a href={`#/candidature/${application.id}`}>Apri la scheda della candidatura</a></p>}
       <form className="form" onSubmit={submit}>
         <Field
           label="Stato"
