@@ -13,6 +13,7 @@ describe('annuncio chiuso', () => {
     'Posizione non più aperta', 'La posizione è stata coperta.', 'Applications are now closed.', 'This position has already been filled.',
     'This position is no longer available.', 'This job is no longer open.', "We're no longer hiring for this.", 'Job expired', 'Offerta chiusa', 'This job has expired.',
     'Candidature entro il 30 novembre 2026.', 'Scadenza per le candidature: 01/12/2026', 'Apply by November 30, 2026.',
+    'Application is now closed for this role, please view other opportunities, or submit your CV.', 'Applications for this position are now closed.',
     'Inviare il CV entro e non oltre le ore 12:00 del 15 dicembre 2026', 'La posizione è stata chiusa il 3 dicembre.', 'After careful consideration, this position has been filled.', 'Candidati entro il 30/11/2026.',
   ])('«%s» => chiuso', (text) => {
     expect(read(text).closedSignal.value).toBe(true);
@@ -22,7 +23,7 @@ describe('annuncio chiuso', () => {
     'Applications are reviewed until the position is filled.', 'We keep hiring until every position is filled.', 'La selezione è chiusa al 15 gennaio 2027: candidati subito.',
     'Ti avviseremo quando la selezione è conclusa.', 'Se la posizione è chiusa riceverai una mail.', 'Open until 31 January or the role is filled.',
     'Candidature entro il 31 gennaio 2027.', 'Candidature entro il 30 novembre.', 'Scadenza offerta: 31/02/2026', 'Il nostro ufficio non è più aperto il venerdì.',
-    'Appena la posizione è coperta ti avvisiamo.', 'The role is closed as soon as we find the right person.', 'Offriamo: posizione coperta da CCNL.', 'I candidati assunti entro il 1 gennaio 2026 riceveranno un bonus.',
+    'Appena la posizione è coperta ti avvisiamo.', 'Application is now closed for this role please view other opportunities', 'Our application closed the gap in the market.', 'The role is closed as soon as we find the right person.', 'Offriamo: posizione coperta da CCNL.', 'I candidati assunti entro il 1 gennaio 2026 riceveranno un bonus.',
   ])('«%s» => non chiuso', (text) => {
     expect(read(text).closedSignal.value).toBeNull();
   });
