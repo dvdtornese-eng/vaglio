@@ -20,3 +20,7 @@
   verificato e un elenco parziale non toglie nulla; SmartRecruiters legge gli altri annunci ai giri successivi; chiusure
   e scadenze scritte nel testo, parti nascoste della pagina escluse; contratto, laurea e candidature spontanee corretti;
   doppioni tra fonti riconosciuti senza sovrascrivere annunci diversi.
+- 2026-12-23 — Revisione indipendente: sul sito ospite un id riusato non eredita i dati di un account eliminato;
+  retribuzioni non più confuse con budget e bonus; giorni in ufficio contraddittori o full remote negato non più
+  confermati; datore anonimo sugli aggregatori; candidatura senza ruolo da riconciliare
+  (`tests/unit/review.test.ts`).
