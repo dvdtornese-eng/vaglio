@@ -12,6 +12,9 @@
 - 2026-12-23 — Dalla prova dentro il sito: barra laterale fissa su schermo largo; "Don't see what you're looking
   for?" riconosciuta come candidatura spontanea; ricerca reale da una bacheca pubblica provata in locale.
 - 2026-12-23 — Report pronto anche a browser chiuso (opzionale, spento di partenza); orologio limitato al mattino.
+- 2026-12-23 — Report: analisi nel tempo (cosa ferma gli annunci, cosa cambia allentando un criterio), archivio, proposte già
+  fatte, stampa. Ogni versione dello stesso giorno è completa; le copie da fonti diverse non si ripetono; la versione dei
+  criteri è in Markdown e CSV.
 - 2026-12-23 — Ricerca con Adzuna e Jooble (chiavi personali, risultati come piste da verificare, etichetta della
   fonte). Le piste di un datore escluso o con dati dichiarati fuori criterio risultano escluse.
 - 2026-12-23 — Pubblicazione: il caricamento FTPS verifica anche il certificato di Aruba intestato all'hosting e ne fissa la

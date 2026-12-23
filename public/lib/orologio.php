@@ -77,7 +77,10 @@ function vg_porta_report(string $azione, array $d): array
         $persone = [];
         foreach (vg_tutti('SELECT DISTINCT utente_id FROM vg_criteri') as $r) {
             $u = (int) $r['utente_id'];
-            if (vg_report_dovuto($u)) $persone[] = ['u' => $u, 'stato' => vg_stato($u)];
+            if (!vg_report_dovuto($u)) continue;
+            // l'ultimo report: se è di oggi, chi calcola ne riporta le proposte nella nuova versione
+            $ultimo = vg_uno('SELECT json FROM vg_report WHERE utente_id = ? ORDER BY id DESC LIMIT 1', [$u]);
+            $persone[] = ['u' => $u, 'stato' => vg_stato($u), 'ultimo' => $ultimo === null ? null : json_decode($ultimo['json'])];
         }
         return ['ok' => true, 'persone' => $persone];
     }

@@ -1,0 +1,115 @@
+/* Analisi. Grandezze di una serie sola: l'accento. Da chiarire: anello oro, come il chicco. */
+.an-headline { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.an-headline h2 { font-size: clamp(1.6rem, 1.1rem + 2vw, 2.4rem); font-stretch: 82%; line-height: 1.08; }
+.an-soft { color: var(--soft); font-size: 0.88rem; }
+.an h3 { margin-top: 4px; }
+.an-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.an-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: var(--gap); align-items: start; }
+.an-num { font-variant-numeric: tabular-nums; font-weight: 700; text-align: right; white-space: nowrap; }
+.an-link { display: inline-flex; align-items: center; min-height: 36px; font-weight: 600; }
+.an details summary { display: list-item; min-height: 36px; padding-top: 6px; }
+.an-table th[scope='row'] { font-weight: 600; }
+.an-table thead th { font-size: 0.78rem; color: var(--soft); }
+.an-table td { font-variant-numeric: tabular-nums; }
+
+/* legende */
+.an-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.84rem; color: var(--soft); }
+.an-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.an-legend b { color: var(--ink); }
+.an-key { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.an-key.is-single, .an-key.is-confirmed { background: var(--accent); }
+.an-key.is-clarify { border: 3px solid var(--grain-edge); }
+.an-key.is-target { width: 18px; height: 0; border-radius: 0; border-top: 2px dashed var(--soft); }
+
+/* barre orizzontali */
+.an-list { list-style: none; margin: 0; padding: 0; }
+.an-list > li { padding: 4px 0; border-top: 1px solid var(--line); min-width: 0; }
+.an-list > li:first-child { border-top: 0; }
+.an-track { display: flex; gap: 2px; height: 12px; min-width: 0; background: var(--sunk); border-radius: 0 4px 4px 0; }
+.an-fill { display: block; flex: 0 1 auto; min-width: 4px; height: 100%; }
+.an-fill:last-child { border-radius: 0 4px 4px 0; }
+.an-fill.is-single { background: var(--accent); }
+/* il tratteggio distingue le due parti anche senza colore */
+.an-fill.is-also, .an-key.is-also { background: repeating-linear-gradient(45deg, var(--accent) 0 2px, var(--tint) 2px 6px); box-shadow: inset 0 0 0 1px var(--accent); }
+button.an-stop { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; width: 100%; padding: 8px 6px; border-color: transparent; background: transparent; text-align: left; }
+button.an-stop:hover { background: var(--sunk); }
+button.an-stop[aria-expanded='true'] { background: var(--tint); border-color: var(--accent); }
+.an-stop-num { font-variant-numeric: tabular-nums; text-align: right; }
+.an-stop .an-track, .an-stop-text { grid-column: 1 / -1; }
+.an-stop-text { font-size: 0.82rem; font-weight: 500; color: var(--soft); }
+.an-meters, .an-hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 0.9rem; }
+.an-meters li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+.an-meters .an-track { grid-column: 1 / -1; }
+.an-hist li { display: grid; grid-template-columns: 9.5em minmax(0, 1fr) 2em; gap: 10px; align-items: center; font-variant-numeric: tabular-nums; }
+.an-hist li.an-mark { display: block; border-top: 1.5px dashed var(--soft); padding-top: 4px; font-size: 0.82rem; font-weight: 700; }
+
+/* annunci dietro a un numero */
+.an-ads { list-style: none; margin: 6px 0; padding: 0 6px; }
+.an-ads li { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 0; border-top: 1px solid var(--line); min-width: 0; }
+.an-ads li:first-child { border-top: 0; }
+.an-ads li > a { display: inline-flex; align-items: center; min-height: 36px; font-weight: 700; }
+.an-ads .tag { white-space: normal; }
+button.an-more { align-self: flex-start; }
+
+/* prove */
+.an-scenario { display: flex; flex-direction: column; gap: 6px; }
+.an-list > li.an-scenario { padding: 12px 0; }
+.an-gain strong { font-family: var(--display); font-size: 1.4rem; font-stretch: 80%; }
+
+/* colonne nel tempo */
+.an-chart { --an-h: 150px; --an-tail: 36px; min-width: 0; }
+.an-frame { display: flex; align-items: flex-start; gap: 6px; }
+.an-axis { position: relative; flex: none; height: calc(var(--an-h) + var(--an-tail) + 8px); font-size: 0.72rem; color: var(--soft); text-align: right; font-variant-numeric: tabular-nums; }
+.an-axis-size { visibility: hidden; }
+.an-axis-tick { position: absolute; right: 0; line-height: 1; transform: translateY(50%); }
+.an-scroller { position: relative; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.an-plot { position: relative; min-width: max-content; padding-top: 8px; }
+.an-gridline, .an-target { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); pointer-events: none; }
+.an-target { border-top: 1.5px dashed var(--soft); z-index: 1; }
+.an-cols { display: flex; }
+.an button.an-col { position: relative; flex: 1 0 36px; min-width: 36px; flex-direction: column; justify-content: flex-end; align-items: center; gap: 0; max-width: 64px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; }
+.an button.an-col:hover, .an button.an-col[aria-current] { background: color-mix(in srgb, var(--tint) 70%, transparent); }
+.an button.an-col:focus-visible { outline-offset: -3px; }
+.an-stack { display: flex; flex-direction: column-reverse; justify-content: flex-start; gap: 2px; width: min(24px, 70%); height: var(--an-h); }
+.an-seg { display: block; flex: none; min-height: 6px; }
+.an-seg:last-child { border-radius: 4px 4px 0 0; }
+.an-seg.is-single, .an-seg.is-confirmed { background: var(--accent); }
+.an-seg.is-clarify { border: 3px solid var(--grain-edge); }
+.an-flag { height: 18px; font-size: 0.8rem; font-weight: 800; line-height: 18px; }
+.an-tick { height: 18px; font-size: 0.68rem; font-weight: 500; color: var(--soft); line-height: 18px; white-space: nowrap; }
+.an-readout { margin-top: 8px; padding: 8px 10px; border-radius: 9px; background: var(--sunk); font-size: 0.86rem; min-height: 3.2em; }
+
+@media (forced-colors: active) { .an-fill, .an-seg, .an-key { forced-color-adjust: none; } }
+
+/* ---------- report del mattino, archivio, proposte ---------- */
+.an-tabs { align-self: flex-start; }
+.an-tabs a { display: inline-flex; align-items: center; min-height: 36px; padding: 3px 16px; border-radius: 9px; border: 1.5px solid transparent; font-weight: 650; font-size: 0.92rem; color: var(--ink); text-decoration: none; white-space: nowrap; }
+.an-tabs a[aria-current] { background: var(--surface); border-color: var(--line); box-shadow: 0 1px 2px rgb(8 20 30 / 0.14); }
+.an-morning { border-top: 5px solid var(--accent); }
+.an-morning h2 { font-size: 1.8rem; }
+.an-kicker { font-weight: 700; color: var(--soft); }
+.an-facts { display: flex; flex-direction: column; gap: 4px; }
+.an-month { text-transform: capitalize; margin-bottom: 8px; }
+.report-row .card-title { font-size: 1.02rem; }
+.an-funnel { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.an-funnel li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; }
+.an-funnel .an-track { grid-column: 1 / -1; }
+.an-proposals { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: var(--gap); }
+.an-proposals .row { margin-top: auto; }
+.print-only { display: none; }
+
+/* sul telefono: filtri su più righe e tabella delle fonti che scorre invece di spezzare le parole */
+.an-head > .segmented { flex-wrap: wrap; }
+.scroll .an-table { min-width: 420px; }
+.scroll .an-table thead th { overflow-wrap: normal; word-break: normal; }
+
+/* stampa o PDF: resta solo il contenuto, su bianco */
+@media print {
+  :root, :root[data-theme] { --bg: #fff; --surface: #fff; --sunk: #fff; --ink: #000; --soft: #333; --line: #bbb; --accent: #000; --tint: #fff; color-scheme: light; font-size: 11pt; }
+  .ribbon, .nav, .topbar, .strip, .trialbar, .credits, .demo-note, .no-print, .skip { display: none !important; }
+  .shell { display: block; }
+  .shell .workspace { padding-bottom: 0; }
+  .content { max-width: none; padding: 0; }
+  .panel { break-inside: avoid; }
+  .print-only { display: block; }
+}

@@ -177,3 +177,54 @@ function vg_salva_report(int $u, mixed $report, array $ids): int
     return $v;
 }
 
+/** Valori sicuri per ciò che arriva dal JSON di un report: l'ha scritto il browser, può mancare o essere strano. */
+function vg_storico_intero(mixed $v): int { return (is_int($v) || is_float($v)) && $v >= 0 && $v <= 1_000_000_000 ? (int) $v : 0; }
+function vg_storico_testo(mixed $v): string { return is_string($v) || is_int($v) ? mb_substr((string) $v, 0, 2000) : ''; }
+function vg_storico_oggetto(mixed $v): array { return is_array($v) ? $v : []; }
+
+/** I numeri di tutti gli annunci al momento del report: null se non furono registrati. */
+function vg_storico_numeri(mixed $s): ?array
+{
+    $s = vg_storico_oggetto($s);
+    if (!is_int($s['total'] ?? null) || !is_array($s['groups'] ?? null)) return null;
+    $gruppi = [];
+    foreach (['confirmed', 'clarify', 'excluded', 'unverifiable'] as $g) $gruppi[$g] = vg_storico_intero($s['groups'][$g] ?? 0);
+    $fermi = [];
+    foreach (array_slice(vg_storico_oggetto($s['stops'] ?? []), 0, 50) as $f) {
+        if (!is_array($f) || vg_storico_testo($f['id'] ?? '') === '') continue;
+        $fermi[] = ['id' => vg_storico_testo($f['id']), 'label' => vg_storico_testo($f['label'] ?? ''), 'stops' => vg_storico_intero($f['stops'] ?? 0),
+            'only' => vg_storico_intero($f['only'] ?? 0), 'asks' => vg_storico_intero($f['asks'] ?? 0)];
+    }
+    return ['total' => vg_storico_intero($s['total']), 'groups' => $gruppi, 'stops' => $fermi];
+}
+
+/** Gli ultimi report in forma breve, dal più recente: ciò che serve per andamento e proposte già fatte. */
+function vg_storico(int $u): array
+{
+    $storico = [];
+    // una riga alla volta: 180 report interi insieme occuperebbero troppa memoria
+    foreach (vg_q('SELECT id, data_locale, versione, creato, json FROM vg_report WHERE utente_id = ? ORDER BY id DESC LIMIT 180', [$u]) as $r) {
+        $rep = vg_storico_oggetto(json_decode($r['json'], true));
+        $conti = vg_storico_oggetto($rep['counts'] ?? null);
+        $schede = [];
+        foreach (['confirmed', 'clarify', 'updates'] as $gruppo) {
+            foreach (array_slice(vg_storico_oggetto($rep[$gruppo] ?? null), 0, 500) as $c) {
+                if (!is_array($c) || vg_storico_testo($c['id'] ?? '') === '') continue;
+                $schede[] = ['id' => vg_storico_testo($c['id']), 'group' => $gruppo, 'employer' => vg_storico_testo($c['employer'] ?? ''), 'title' => vg_storico_testo($c['title'] ?? ''),
+                    'url' => vg_storico_testo($c['url'] ?? ''), 'score' => vg_storico_intero($c['score'] ?? 0)];
+            }
+        }
+        $copertura = $rep['coverage'] ?? null;
+        $storico[] = [
+            'id' => (string) $r['id'], 'localDate' => $r['data_locale'], 'version' => (int) $r['versione'], 'createdAt' => $r['creato'],
+            // se non è scritta non si può dire che la ricerca fosse completa
+            'coverage' => in_array($copertura, ['complete', 'partial', 'failed'], true) ? $copertura : 'partial',
+            'target' => vg_storico_intero($rep['target'] ?? 0),
+            'counts' => ['confirmed' => vg_storico_intero($conti['confirmed'] ?? 0), 'missing' => vg_storico_intero($conti['missing'] ?? 0),
+                'clarify' => vg_storico_intero($conti['clarify'] ?? 0), 'updates' => vg_storico_intero($conti['updates'] ?? 0)],
+            'stats' => vg_storico_numeri($rep['stats'] ?? null),
+            'cards' => $schede,
+        ];
+    }
+    return $storico;
+}
