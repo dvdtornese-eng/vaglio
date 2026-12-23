@@ -7,6 +7,7 @@ import { Icon } from './icons.tsx';
 import { HueSlider, Swatch } from './Menu.tsx';
 import { CommandButton } from './Ribbon.tsx';
 import { deep } from './phone.ts';
+import { setFullScreen, useSoftFullScreen } from './screen.ts';
 import { useApp } from './store.tsx';
 import { useUi } from './ui-state.tsx';
 
@@ -32,6 +33,7 @@ export function Nav() {
 export function TopBar() {
   const ui = useUi();
   const app = useApp();
+  const full = useCommands().get('schermo-intero')!;
   const parent = deep(ui) ? PAGES.find((p) => p.path === (ui.page === 'annuncio' ? 'annunci' : ui.page)) : undefined;
   return (
     <header className="topbar">
@@ -42,8 +44,20 @@ export function TopBar() {
       <button type="button" className="topbar-try" aria-pressed={ui.trialOpen} onClick={() => ui.setTrialOpen(!ui.trialOpen)}>
         <Icon name="flask" size={18} />Prova{app.trying && <span className="dot" aria-label="(prova in corso)" />}
       </button>
+      <button type="button" className="icon-button" aria-label={full.label} aria-pressed={full.pressed} onClick={() => full.run()}><Icon name={full.icon} size={22} /></button>
       <button type="button" className="icon-button" aria-label="Cerca comandi e annunci" onClick={() => ui.open('palette')}><Icon name="search" size={22} /></button>
     </header>
+  );
+}
+
+/** Senza barre in alto serve un modo per tornare indietro che si veda sempre. */
+export function FullScreenExit() {
+  const soft = useSoftFullScreen();
+  if (!soft) return null;
+  return (
+    <button type="button" className="full-exit" onClick={() => void setFullScreen(false)}>
+      <Icon name="compress" size={20} />Esci da tutto schermo
+    </button>
   );
 }
 

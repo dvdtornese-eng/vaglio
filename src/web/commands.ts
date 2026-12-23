@@ -11,6 +11,8 @@ import {
 } from './dashboard.ts';
 import { download } from './files.ts';
 import type { IconName } from './icons.tsx';
+import { installed } from './phone.ts';
+import { setFullScreen, useFullScreen } from './screen.ts';
 import { useApp, type App } from './store.tsx';
 import { go, useUi, type Ui } from './ui-state.tsx';
 
@@ -98,6 +100,7 @@ export const viewCommand = (id: string): string => (RESERVED_VIEW.includes(id) ?
 export function useCommands(): Map<string, Command> {
   const app = useApp();
   const ui = useUi();
+  const full = useFullScreen();
   const { prefs } = app;
   const demo = app.backend.demo;
   const busy = app.busy ? 'Aspetta che finisca il lavoro in corso' : undefined;
@@ -138,6 +141,17 @@ export function useCommands(): Map<string, Command> {
     { id: 'aiuto', label: 'Aiuto e scorciatoie', long: 'Aiuto e scorciatoie da tastiera', icon: 'keyboard', keys: '?', run: () => ui.open('help') },
     { id: 'tasti-singoli', label: 'Tasti singoli', long: 'Scorciatoie con un solo tasto', icon: 'question', check: 'box', live: true, pressed: ui.singleKeys, run: () => ui.setSingleKeys(!ui.singleKeys) },
     { id: 'barra', label: ui.collapsed ? 'Apri la barra' : 'Riduci la barra', long: ui.collapsed ? 'Apri la barra dei comandi' : 'Riduci la barra dei comandi', icon: ui.collapsed ? 'chevronDown' : 'chevronUp', keys: 'Ctrl F1', tags: 'nastro', run: () => ui.setCollapsed(!ui.collapsed) },
+
+    {
+      id: 'schermo-intero', label: full ? 'Esci da tutto schermo' : 'Tutto schermo', long: full ? 'Esci da tutto schermo' : 'Tutto schermo',
+      icon: full ? 'compress' : 'expand', keys: 'f', pressed: full, tags: 'schermo intero fullscreen ingrandisci barre',
+      run: () => {
+        void setFullScreen(!full).then((how) => {
+          // su iPhone le barre di Safari le può togliere solo la schermata Home
+          if (how === 'soft' && !installed() && !document.fullscreenEnabled) app.notify({ kind: 'ok', text: 'Per togliere anche le barre di Safari: tocca Condividi, poi «Aggiungi alla schermata Home».' });
+        });
+      },
+    },
 
     { id: 'personalizza', label: ui.editing ? 'Fine' : 'Personalizza', long: ui.editing ? 'Finisci di personalizzare la pagina Oggi' : 'Personalizza la pagina Oggi', icon: 'layout', pressed: ui.editing, tags: 'sposta riquadri dashboard', run: () => { ui.setEditing(!ui.editing); onToday(ui); } },
     { id: 'galleria', label: 'Galleria riquadri', long: 'Apri la galleria dei riquadri', icon: 'gallery', tags: 'inserisci aggiungi widget', run: () => onToday(ui, () => ui.open('gallery')) },
@@ -290,6 +304,7 @@ export function ribbonTabs(commands: Map<string, Command>): Tab[] {
       { label: 'Report', items: [main('report')] },
       { label: 'Criteri', items: [main('prova')] },
       { label: 'Pagina Oggi', items: [views, main('personalizza'), cmd('galleria')] },
+      { label: 'Schermo', items: [main('schermo-intero')] },
     ] },
     { id: 'inserisci', label: 'Inserisci', groups: [
       { label: 'Riquadri', items: [main('galleria'), menu('nuovo-riquadro', 'Aggiungi riquadro', 'plus', [{ label: 'Riquadri', ids: starting('aggiungi-riquadro-') }])] },

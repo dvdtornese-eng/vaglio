@@ -276,6 +276,7 @@ export function Ribbon() {
   const ui = useUi();
   const commands = useCommands();
   const tabs = ribbonTabs(commands);
+  const full = commands.get('schermo-intero')!;
   const [chosen, setChosen] = useState<TabId>('home');
   const context = tabs.find((t) => t.contextual)?.id ?? null;
   const before = useRef<TabId>('home');
@@ -325,6 +326,9 @@ export function Ribbon() {
         </div>
         <button type="button" className="finder" title="Cerca comandi e annunci (Ctrl K)" onClick={() => ui.open('palette')}>
           <Icon name="search" size={16} /><span>Cerca comandi e annunci</span><kbd aria-hidden="true">Ctrl K</kbd>
+        </button>
+        <button type="button" className="qbtn screen" data-cmd="schermo-intero" aria-pressed={full.pressed} title={tip(full)} onClick={() => full.run()}>
+          <Icon name={full.icon} size={18} /><span>{full.label}</span>
         </button>
         <button type="button" className="qbtn fold" aria-expanded={!ui.collapsed} aria-controls="ribbon-panel" aria-label="Barra dei comandi aperta" title={ui.collapsed ? 'Apri la barra (Ctrl F1)' : 'Riduci la barra (Ctrl F1)'} onClick={() => ui.setCollapsed(!ui.collapsed)}>
           <Icon name={ui.collapsed ? 'chevronDown' : 'chevronUp'} size={18} />

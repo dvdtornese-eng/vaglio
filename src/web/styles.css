@@ -529,3 +529,17 @@ dialog::backdrop { background: rgb(5 14 20 / 0.55); }
 
 /* Il nome dell'aggregatore: Adzuna chiede almeno 116x23 px e un collegamento al sito. */
 .source-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 116px; min-height: 28px; padding: 0 10px; border: 1px solid currentColor; border-radius: 999px; font-size: .8rem; font-weight: 600; white-space: nowrap; }
+
+/* ---------- tutto schermo senza quello del browser (iPhone): via le barre in alto, le sezioni restano ---------- */
+:root[data-full='soft'] { --rh: 0px; }
+:root[data-full='soft'] :is(.ribbon, .topbar) { display: none; }
+:root[data-full='soft'] .workspace { padding-top: env(safe-area-inset-top); }
+/* gli avvisi stanno sopra il pulsante per uscire, senza coprirlo */
+@media (max-width: 899px) { :root[data-full='soft'] .toasts { bottom: calc(var(--nav-h) + 64px); } }
+.full-exit { position: fixed; z-index: 16; right: max(10px, env(safe-area-inset-right)); bottom: calc(var(--nav-h) + 10px); display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 99px; background: var(--deep); color: var(--on-deep); box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); }
+.shell.has-strip .full-exit { bottom: calc(var(--nav-h) + 80px); }
+.shell.has-trial .full-exit { bottom: calc(var(--nav-h) + 44dvh + 10px); }
+@media (min-width: 900px) {
+  .full-exit, .shell.has-strip .full-exit, .shell.has-trial .full-exit { bottom: 20px; }
+  .shell.has-trial .full-exit { right: 356px; }
+}
