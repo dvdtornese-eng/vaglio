@@ -50,7 +50,8 @@ jobs:
             echo "::warning::Mancano i Secrets FTP_SERVER, FTP_USERNAME o FTP_PASSWORD: compilato ma NON pubblicato."
             exit 0
           fi
-          if [ "$VAGLIO_PUBBLICA" != "si" ]; then
+          # va bene anche «SI» o «Si»: dal telefono la maiuscola parte da sola
+          if [ "${VAGLIO_PUBBLICA,,}" != "si" ]; then
             echo "::warning::La variabile VAGLIO_PUBBLICA non vale «si»: compilato ma NON pubblicato."
             exit 0
           fi
