@@ -145,11 +145,29 @@ const historyEntry = (ref: ServerState['reports'][number], r: Report): HistoryEn
   cards: (['confirmed', 'clarify', 'updates'] as const).flatMap((group) => r[group].map(({ id, employer, title, url, score }) => ({ id, group, employer, title, url, score }))),
 });
 
+const dayAgo = (n: number) => ago(n).slice(0, 10);
+const demoApplications = (): ApplicationEvent[] => [
+  ['1', null, 'Vetrerie Ponente (demo)', 'Operations Manager', 'applied', 24, ''],
+  ['2', null, 'Vetrerie Ponente (demo)', 'Operations Manager', 'interview', 9, 'Primo colloquio fatto'],
+  ['3', null, 'Cartiera Aurora (demo)', 'Supply Planner', 'applied', 14, 'Inviata dal loro sito'],
+  ['4', '2', 'Officine Cobalto (demo)', 'Operations Planning Lead', 'saved', 2, ''],
+  ['5', null, 'Tessuti Maestrale (demo)', 'Buyer', 'applied', 30, ''],
+  ['6', null, 'Tessuti Maestrale (demo)', 'Buyer', 'rejected', 16, 'Hanno scelto un profilo interno'],
+].map(([id, opportunityId, employer, title, status, days, note]) => ({
+  id, opportunityId, employer, title, status, note, date: dayAgo(days as number), createdAt: ago(days as number),
+}) as ApplicationEvent);
+const demoFollowUps = (): Record<string, unknown> => ({
+  'nome:vetrerie ponente demo|operations manager': {
+    contact: 'Ufficio del personale (demo)', documents: 'CV operations, versione 2 (demo)',
+    activities: [{ id: 'd1', kind: 'interview', date: ago(-4).slice(0, 10), text: 'Secondo colloquio, con il responsabile' }, { id: 'd2', kind: 'cv', date: dayAgo(25), text: '' }],
+  },
+});
+
 export function demoBackend(): Backend {
   const reports: (Report & { id: string })[] = [];
   const state: ServerState = {
     ok: true, authenticated: true, csrf: 'demo', settingsVersion: 1, settings: demoSettings(), prefs: {}, items: demoItems(),
-    applications: [{ id: '1', opportunityId: null, employer: 'Vetrerie Ponente (demo)', title: 'Operations Manager', status: 'interview', date: ago(9).slice(0, 10), note: 'Primo colloquio fatto', createdAt: ago(9) }],
+    applications: demoApplications(), followUps: demoFollowUps(),
     sources: [
       { id: '1', kind: 'greenhouse', token: 'esempio', name: 'Bacheca di esempio', recruiter: false, enabled: true, checkedAt: ago(0), result: 'ok', message: '24 annunci in bacheca, 7 da valutare' },
     ],
@@ -174,6 +192,11 @@ export function demoBackend(): Backend {
         case 'aspetto': state.prefs = body.prefs; break;
         case 'candidatura': state.applications.push({ id: String(next++), opportunityId: body.opportunityId ?? null, employer: body.employer, title: body.title ?? '', status: body.status, date: body.date ?? null, note: body.note ?? '', createdAt: new Date().toISOString() }); break;
         case 'candidatura-togli': state.applications = state.applications.filter((a) => a.id !== String(body.id)); break;
+        case 'seguito': {
+          for (const k of body.old ?? []) delete state.followUps[k];
+          if (body.data) state.followUps[body.key] = body.data; else delete state.followUps[body.key];
+          break;
+        }
         case 'correggi': if (item) { item.overrides = body.overrides; if (body.verifiedNow) item.verification.checkedAt = new Date().toISOString(); } break;
         case 'annuncio-togli': state.items = state.items.filter((i) => i !== item); break;
         case 'percorsi': if (item) item.routes = body.routes; break;

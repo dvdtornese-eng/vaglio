@@ -5,7 +5,7 @@ import { useApp } from '../store.tsx';
 import { Empty, Field, when } from '../ui.tsx';
 
 /** I tipi di bacheca che il server sa leggere (vedi public/lib/fonti.php). */
-export const SOURCE_KINDS = ['greenhouse', 'lever', 'lever-eu', 'ashby', 'smartrecruiters'] as const;
+export const SOURCE_KINDS = ['greenhouse', 'lever', 'lever-eu', 'ashby', 'smartrecruiters', 'workable', 'personio', 'teamtailor', 'pinpoint'] as const;
 type Kind = (typeof SOURCE_KINDS)[number];
 
 const KIND: Record<Kind, { label: string; url: string; code: string }> = {
@@ -14,6 +14,10 @@ const KIND: Record<Kind, { label: string; url: string; code: string }> = {
   'lever-eu': { label: 'Lever Europa', url: 'https://jobs.eu.lever.co/acme', code: 'acme' },
   ashby: { label: 'Ashby', url: 'https://jobs.ashbyhq.com/acme', code: 'acme' },
   smartrecruiters: { label: 'SmartRecruiters', url: 'https://careers.smartrecruiters.com/Acme', code: 'Acme' },
+  workable: { label: 'Workable', url: 'https://apply.workable.com/acme', code: 'acme' },
+  personio: { label: 'Personio', url: 'https://acme.jobs.personio.de', code: 'acme' },
+  teamtailor: { label: 'Teamtailor', url: 'https://acme.teamtailor.com/jobs (o il dominio intero, se è proprio)', code: 'acme' },
+  pinpoint: { label: 'Pinpoint', url: 'https://acme.pinpointhq.com', code: 'acme' },
 };
 const kindLabel = (k: string) => (isAggregator(k) ? AGGREGATORS[k].name : KIND[k as Kind]?.label ?? k);
 

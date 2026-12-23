@@ -33,17 +33,46 @@ function vg_url_canonico(string $url): string
     $p = parse_url($url);
     if (empty($p['host'])) return $url;
     parse_str($p['query'] ?? '', $q);
-    foreach (array_keys($q) as $k) if (preg_match('/^(utm_.*|gclid|fbclid|msclkid|trk|trackingid|refid|ref|source|src|gh_src|lever-source.*|lever-origin|ashby_src)$/i', (string) $k)) unset($q[$k]);
+    // solo parametri che di certo servono a tracciare: «ref» o «src» a volte dicono quale annuncio è
+    foreach (array_keys($q) as $k) if (preg_match('/^(utm_.*|gclid|fbclid|msclkid|mc_[ce]id|trk|trackingid|gh_src|lever-source.*|lever-origin|ashby_src)$/i', (string) $k)) unset($q[$k]);
     ksort($q);
-    return strtolower($p['scheme'] ?? 'https') . '://' . strtolower($p['host']) . (rtrim($p['path'] ?? '', '/') ?: '/') . ($q ? '?' . http_build_query($q) : '');
+    $rotta = preg_match('#^[/!]#', $p['fragment'] ?? '') ? '#' . $p['fragment'] : '';
+    return strtolower($p['scheme'] ?? 'https') . '://' . strtolower($p['host']) . (rtrim($p['path'] ?? '', '/') ?: '/') . ($q ? '?' . http_build_query($q) : '') . $rotta;
+}
+
+/**
+ * La riga che ha già questo stesso link, se i due modi di trovarlo sono diversi (a mano e in bacheca): è lo stesso annuncio.
+ * Una bacheca cerca solo tra quelli aggiunti a mano; un link aggiunto a mano cerca in tutto, tranne le piste.
+ */
+function vg_stesso_link(int $u, array $a): ?array
+{
+    if (($a['url'] ?? '') === '' || vg_e_aggregatore($a['provider'])) return null;
+    $mano = in_array($a['provider'], ['page', 'manual'], true);
+    $url = vg_url_canonico($a['url']);
+    foreach (vg_tutti('SELECT * FROM vg_annunci WHERE utente_id = ?' . ($mano ? '' : " AND chiave LIKE 'url:%'"), [$u]) as $r) {
+        $altro = json_decode($r['annuncio'], true);
+        // stesso link ma ancora diversa o ruolo diverso: è la pagina di più annunci, non lo stesso annuncio
+        if (!vg_e_aggregatore((string) ($altro['provider'] ?? '')) && ($altro['url'] ?? '') !== '' && vg_url_canonico($altro['url']) === $url
+            && parse_url($altro['url'], PHP_URL_FRAGMENT) === parse_url($a['url'], PHP_URL_FRAGMENT) && !vg_altro_ruolo($altro['title'], $a['title'])) return $r;
+    }
+    return null;
 }
 
 /** Inserisce o aggiorna un annuncio. Ciò che era stato segnalato resta in «precedente», per mostrare le differenze. */
 function vg_salva_annuncio(int $u, array $a, string $stato, string $nota, ?int $fonte): int
 {
-    $chiave = $a['sourceJobId'] !== null ? $a['provider'] . ':' . $a['sourceJobId'] : 'url:' . hash('sha256', vg_url_canonico($a['url']) ?: $a['title'] . $a['description']);
+    // chi incolla più testi può dare a tutti il link della stessa pagina «lavora con noi»: il titolo li distingue
+    $chiave = $a['sourceJobId'] !== null ? $a['provider'] . ':' . $a['sourceJobId']
+        : 'url:' . hash('sha256', (vg_url_canonico($a['url']) ?: $a['title'] . $a['description']) . ($a['provider'] === 'manual' ? vg_parole($a['title']) : ''));
     $ora = vg_ora();
     $riga = vg_uno('SELECT * FROM vg_annunci WHERE utente_id = ? AND chiave = ?', [$u, $chiave]);
+    if ($riga === null && ($gemella = vg_stesso_link($u, $a)) !== null) {
+        // aggiunto a mano un annuncio già seguito in bacheca: resta quello della bacheca
+        if (in_array($a['provider'], ['page', 'manual'], true) && !str_starts_with($gemella['chiave'], 'url:')) return (int) $gemella['id'];
+        // la bacheca ritrova un annuncio aggiunto a mano: stessa riga, così restano correzioni e candidature
+        vg_q('UPDATE vg_annunci SET chiave = ?, fonte_id = ? WHERE id = ? AND utente_id = ?', [$chiave, $fonte ?? $gemella['fonte_id'], $gemella['id'], $u]);
+        $riga = vg_uno('SELECT * FROM vg_annunci WHERE id = ? AND utente_id = ?', [$gemella['id'], $u]);
+    }
     if ($riga === null) {
         if ((int) vg_uno('SELECT COUNT(*) AS n FROM vg_annunci WHERE utente_id = ?', [$u])['n'] >= VG_MAX_ANNUNCI) vg_errore('Archivio pieno: elimina gli annunci vecchi.', 409);
         vg_q('INSERT INTO vg_annunci (utente_id, chiave, fonte_id, annuncio, verifica_stato, verifica_data, verifica_nota, visto, aggiornato) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -72,22 +101,29 @@ function vg_segna_verifica(int $u, int $id, string $stato, string $nota): void
 function vg_raccogli_fonte(int $u, array $fonte): array
 {
     if (vg_e_aggregatore($fonte['tipo'])) return vg_raccogli_ricerca($u, $fonte);
-    [$annunci, $presenti] = vg_leggi_fonte($fonte, vg_filtro_titoli($u));
+    $righe = [];
+    foreach (vg_tutti('SELECT id, annuncio FROM vg_annunci WHERE utente_id = ? AND fonte_id = ?', [$u, $fonte['id']]) as $r) {
+        $righe[(int) $r['id']] = (string) (json_decode($r['annuncio'], true)['sourceJobId'] ?? '');
+    }
+    [$annunci, $presenti, $completo, $rimasti] = vg_leggi_fonte($fonte, vg_filtro_titoli($u), array_flip($righe));
+    $letti = array_flip(array_column($annunci, 'sourceJobId'));
+    $presenti = array_flip($presenti);
     $db = vg_db();
     $db->beginTransaction();
     try {
         foreach ($annunci as $a) vg_salva_annuncio($u, $a, 'verified_open', 'Presente ora nella bacheca del datore', (int) $fonte['id']);
-        // chi non è più in elenco non è per forza chiuso: si dice solo ciò che si sa
-        foreach (vg_tutti('SELECT id, annuncio FROM vg_annunci WHERE utente_id = ? AND fonte_id = ?', [$u, $fonte['id']]) as $r) {
-            $id = (string) (json_decode($r['annuncio'], true)['sourceJobId'] ?? '');
-            if (!in_array($id, $presenti, true)) vg_segna_verifica($u, (int) $r['id'], 'unverifiable', 'Non è più nell\'elenco della bacheca');
+        foreach ($righe as $riga => $id) {
+            // ancora in elenco ma non riletto: la presenza è comunque verificata adesso
+            if (isset($presenti[$id])) { if (!isset($letti[$id])) vg_segna_verifica($u, $riga, 'verified_open', 'Presente ora nell\'elenco della bacheca'); }
+            // chi non è più in elenco non è per forza chiuso: si dice solo ciò che si sa (e solo se l'elenco è intero)
+            elseif ($completo) vg_segna_verifica($u, $riga, 'unverifiable', 'Non è più nell\'elenco della bacheca');
         }
         $db->commit();
     } catch (Throwable $e) {
         $db->rollBack();
         throw $e;
     }
-    return ['total' => count($presenti), 'kept' => count($annunci)];
+    return ['total' => count($presenti), 'kept' => count($annunci), 'left' => $rimasti];
 }
 
 /** Come vg_raccogli_fonte, per Adzuna e Jooble: solo piste, e chi non compare più non viene toccato. */
@@ -118,10 +154,21 @@ function vg_riverifica(int $u, int $id): array
     if (($a['url'] ?? '') === '') vg_errore('Questo annuncio non ha un link da ricontrollare.');
     if (vg_e_aggregatore((string) ($a['provider'] ?? '')) || vg_indirizzo_aggregatore($a['url'])) vg_errore('È il link di un aggregatore: cerca la pagina del datore e aggiungila con «Aggiungi annuncio».', 409);
     [$nuovo, $stato, $nota] = vg_leggi_pagina($a['url']);
+    // un link vecchio può finire su un altro annuncio: la pagina è aperta, ma non è più questo
+    if ($a['provider'] === 'page' && $stato === 'verified_open' && vg_altro_ruolo($a['title'], $nuovo['title'])) {
+        [$nuovo, $stato, $nota] = [null, 'unverifiable', 'Il link ora mostra un altro annuncio: ' . $nuovo['title']];
+    }
     // un annuncio scritto a mano tiene il suo testo: della pagina si prende solo l'esito
     if ($nuovo && $a['provider'] === 'page') vg_salva_annuncio($u, array_merge($nuovo, ['url' => $a['url']]), $stato, $nota, null);
     else vg_segna_verifica($u, $id, $stato, $nota);
     return ['total' => 1, 'kept' => 1];
+}
+
+/** Due titoli senza nemmeno una parola significativa in comune. */
+function vg_altro_ruolo(string $prima, string $dopo): bool
+{
+    $parole = static fn(string $t): array => array_filter(explode(' ', trim(vg_parole($t))), static fn($p) => mb_strlen($p) > 3);
+    return $parole($prima) && $parole($dopo) && !array_intersect($parole($prima), $parole($dopo));
 }
 
 /** Apre un giro (o riprende quello in corso). $chiave è unica: lo stesso giro pianificato non parte due volte. */
@@ -157,7 +204,8 @@ function vg_giro_passo(int $u, int $giro): bool
             try {
                 $n = vg_raccogli_fonte($u, $f);
                 $esito = ['name' => $f['nome'], 'ok' => true, 'message' => vg_e_aggregatore($f['tipo'])
-                    ? "{$n['total']} risultati, {$n['kept']} piste da verificare" : "{$n['total']} annunci in bacheca, {$n['kept']} da valutare"];
+                    ? "{$n['total']} risultati, {$n['kept']} piste da verificare" : "{$n['total']} annunci in bacheca, {$n['kept']} da valutare"
+                        . (empty($n['left']) ? '' : ", altri {$n['left']} alla prossima ricerca")];
             } catch (VgErrore $e) {
                 $esito = ['name' => $f['nome'], 'ok' => false, 'message' => $e->getMessage()];
             }

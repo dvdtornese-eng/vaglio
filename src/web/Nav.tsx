@@ -1,10 +1,11 @@
 // Navigazione tra le pagine. Su schermi larghi è la colonna a sinistra, sul telefono la barra in basso,
-// con «Comandi» al centro al posto della barra in alto.
+// con «Comandi» al centro al posto del nastro: stesse schede e stessi comandi, i menu diventano file di tasti.
 import { useEffect, useState } from 'react';
-import { PAGES, ribbonTabs, useCommands, type TabId } from './commands.ts';
+import { MAX_QUICK, PAGES, quickChoices, quickCommands, ribbonTabs, toggleQuick, useCommands, type Command, type Group, type TabId } from './commands.ts';
 import { Dialog } from './Dialog.tsx';
 import { Icon } from './icons.tsx';
-import { CommandButton, Swatch } from './Ribbon.tsx';
+import { HueSlider, Swatch } from './Menu.tsx';
+import { CommandButton } from './Ribbon.tsx';
 import { useApp } from './store.tsx';
 import { useUi } from './ui-state.tsx';
 
@@ -54,42 +55,97 @@ export function ListingStrip() {
   );
 }
 
+/** Le azioni chiudono il foglio; le regolazioni lo lasciano aperto, così si vede l'effetto. */
+function useSheetCommand() {
+  const ui = useUi();
+  return (c: Command): Command => (c.live ? c : { ...c, run: () => { ui.open(null); c.run(); } });
+}
+
+interface Block { label: string; commands: Command[]; swatches?: boolean; hue?: boolean }
+
+/** Un gruppo del nastro diventa: i comandi sciolti insieme, poi ogni menu con le sue scelte. */
+function blocks(g: Group, commands: Map<string, Command>): Block[] {
+  const found = (ids: string[]) => ids.map((id) => commands.get(id)).filter((c): c is Command => !!c);
+  const out: Block[] = [];
+  let plain: Block | null = null;
+  for (const item of g.items) {
+    if (item.kind === 'cmd') {
+      if (item.id === 'barra') continue; // il nastro sul telefono non c'è
+      if (!plain) { plain = { label: g.label, commands: [] }; out.push(plain); }
+      plain.commands.push(...found([item.id]));
+      continue;
+    }
+    plain = null;
+    item.sections.forEach((s, i) => out.push({
+      label: s.label ?? item.label, commands: found(s.ids), swatches: s.swatches, hue: item.hue && i === item.sections.length - 1,
+    }));
+  }
+  return out;
+}
+
 export function CommandSheet() {
   const ui = useUi();
+  const app = useApp();
   const commands = useCommands();
+  const inSheet = useSheetCommand();
   const tabs = ribbonTabs(commands);
-  const [chosen, setChosen] = useState<TabId>(commands.has('annuncio-scheda') ? 'annuncio' : 'home');
-  const current = tabs.find((t) => t.id === chosen) ?? tabs[0]!;
-  useEffect(() => { document.querySelector('.sheet .segmented [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [chosen]);
+  const [chosen, setChosen] = useState<TabId>(() => tabs.find((t) => t.contextual)?.id ?? 'home');
+  const [choosing, setChoosing] = useState(false);
+  const current = tabs.find((t) => t.id === chosen) ?? tabs[1]!;
+  const quick = app.prefs.quick;
+  useEffect(() => { document.querySelector('.sheet .segmented [aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [chosen, choosing]);
+
   return (
     <Dialog title="Comandi" className="sheet" onClose={() => ui.open(null)}>
-      <div className="segmented" role="group" aria-label="Gruppi di comandi">
-        {tabs.map((t) => <button key={t.id} type="button" aria-pressed={t.id === current.id} onClick={() => setChosen(t.id)}>{t.label}</button>)}
-      </div>
-      <div className="sheet-scroll">
-        {current.groups.map((g) => (
-          <div key={g.label} className="sheet-group" role="group" aria-label={g.label}>
-            <h3>{g.label}</h3>
-            <div className={`tiles is-${g.layout}`}>
-              {g.ids.map((id) => {
-                const c = commands.get(id);
-                if (!c) return null;
-                if (g.layout === 'swatches') return <Swatch key={id} c={c} />;
-                // i comandi che aprono altro chiudono il foglio; le preferenze lasciano vedere l'effetto
-                const closes = current.id === 'home' || id === 'prova' || id === 'personalizza' || id.startsWith('prova-') || id.startsWith('disposizione-');
-                return <CommandButton key={id} iconSize={20} c={closes ? { ...c, run: () => { ui.open(null); c.run(); } } : c} />;
-              })}
-            </div>
-            {g.ids.map((id) => commands.get(id)).filter((c) => c?.off).slice(0, 2).map((c) => <p key={c!.id} className="hint">{c!.label}: {c!.off}.</p>)}
-          </div>
-        ))}
-        <div className="sheet-group" role="group" aria-label="Altre pagine">
-          <h3>Altre pagine</h3>
-          <div className="tiles">
-            {['vai-report', 'vai-fonti'].map((id) => <CommandButton key={id} iconSize={20} c={commands.get(id)!} />)}
-          </div>
+      <div className="sheet-quick" role="group" aria-label="Comandi rapidi">
+        <div className="sheet-pins">
+          {quickCommands(commands, quick).map((c) => <CommandButton key={c.id} iconSize={20} c={inSheet(c)} />)}
         </div>
+        <button type="button" className="cmd sheet-choose" aria-pressed={choosing} onClick={() => setChoosing(!choosing)}>
+          <Icon name={choosing ? 'check' : 'tack'} size={20} /><span>{choosing ? 'Fine' : 'Scegli'}</span>
+        </button>
       </div>
+
+      {choosing ? (
+        <div className="sheet-scroll">
+          <p className="hint">Spunta i comandi da tenere qui e nella barra rapida del computer, al massimo {MAX_QUICK}.</p>
+          {quickChoices(commands).map((s) => (
+            <fieldset key={s.label} className="sheet-group">
+              <legend>{s.label}</legend>
+              {s.commands.map((c) => (
+                <label key={c.id} className="check">
+                  <input type="checkbox" checked={quick.includes(c.id)} disabled={!quick.includes(c.id) && quick.length >= MAX_QUICK} onChange={() => toggleQuick(app, c.id)} />
+                  <span>{c.long ?? c.label}</span>
+                </label>
+              ))}
+            </fieldset>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div className="segmented" role="group" aria-label="Gruppi di comandi">
+            {tabs.map((t) => <button key={t.id} type="button" className={t.contextual ? 'contextual' : undefined} aria-pressed={t.id === current.id} onClick={() => setChosen(t.id)}>{t.label}</button>)}
+          </div>
+          <div className="sheet-scroll">
+            {current.groups.flatMap((g) => blocks(g, commands).map((b, i) => (
+              <div key={`${current.id}-${g.label}-${i}`} className="sheet-group" role="group" aria-label={b.label}>
+                <h3>{b.label}</h3>
+                <div className={`tiles${b.swatches ? ' is-swatches' : ''}`}>
+                  {b.commands.map((c) => (b.swatches ? <Swatch key={c.id} c={c} /> : <CommandButton key={c.id} iconSize={20} c={inSheet(c)} />))}
+                </div>
+                {b.hue && <HueSlider />}
+                {b.commands.filter((c) => c.off).slice(0, 2).map((c) => <p key={c.id} className="hint">{c.label}: {c.off}.</p>)}
+              </div>
+            )))}
+            <div className="sheet-group" role="group" aria-label="Altre pagine">
+              <h3>Altre pagine</h3>
+              <div className="tiles">
+                {['vai-report', 'vai-fonti'].map((id) => <CommandButton key={id} iconSize={20} c={commands.get(id)!} />)}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </Dialog>
   );
 }

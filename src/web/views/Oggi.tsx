@@ -1,15 +1,17 @@
-import { useEffect, useRef, type ReactNode } from 'react';
-import { WIDGETS, moveWidget, type Widget, type WidgetId } from '../../domain/prefs.ts';
-import { SENT_STATUSES, STATUS_LABEL, type ApplicationEvent } from '../../domain/types.ts';
-import { useCommands } from '../commands.ts';
-import { PRESETS, type PresetId } from '../dashboard.ts';
+// La pagina Oggi: viste salvate, ognuna con i suoi riquadri. Si trascinano vedendo subito il risultato,
+// si ridimensionano dall'angolo e ogni comando ha un equivalente da tastiera e nel nastro.
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { HEIGHTS, SPANS, SPAN_LABEL, type Height, type Prefs, type Span, type Widget } from '../../domain/prefs.ts';
+import { useCommands, type Command } from '../commands.ts';
+import { activeView, addView, moveWidget, openView, patchWidget, removeView, removeWidget, renameView, widgetTitle, PRESETS, type PresetId } from '../dashboard.ts';
 import { usePointerDrag } from '../drag.tsx';
 import { Icon } from '../icons.tsx';
-import { Sieve } from '../Sieve.tsx';
-import { MESHES, byScore, employerName, isLive, stopOf, worstMinutes } from '../sieve.ts';
-import { useApp, type App } from '../store.tsx';
-import { Empty, ListingRow, SourceBadge, day, when } from '../ui.tsx';
-import { go, useUi } from '../ui-state.tsx';
+import { MenuItem, menuKeys, placePopover } from '../Menu.tsx';
+import { isLive } from '../sieve.ts';
+import { useApp } from '../store.tsx';
+import { when } from '../ui.tsx';
+import { useUi } from '../ui-state.tsx';
+import { WidgetBody } from '../widgets/index.tsx';
 
 const RUN_LABEL = {
   running: 'in corso',
@@ -18,66 +20,19 @@ const RUN_LABEL = {
   failed: 'non riuscita: non significa che non ci siano annunci',
   cancelled: 'interrotta prima della fine',
 } as const;
-const DAY_LABEL = { MO: 'lunedì', TU: 'martedì', WE: 'mercoledì', TH: 'giovedì', FR: 'venerdì', SA: 'sabato', SU: 'domenica' } as const;
-const LIMITS = [3, 5, 8, 10, 15, 20, 30, 50];
+
+/** Altezze in pixel usate mentre si tira l'angolo; le stesse sono in dashboard.css. */
+const HEIGHT_PX: Record<Exclude<Height, 'auto'>, number> = { basso: 260, medio: 420, alto: 620 };
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function Oggi() {
   const app = useApp();
   const ui = useUi();
   const commands = useCommands();
   const { prefs, server, settings } = app;
-  const focusNext = useRef<string[]>([]);
   const run = server.run;
   const editing = ui.editing;
-
-  // Dopo uno spostamento o un nascondi il fuoco resta su un comando utile.
-  useEffect(() => {
-    for (const id of focusNext.current) {
-      const el = document.getElementById(id) as HTMLButtonElement | null;
-      if (el && !el.disabled) { el.focus(); break; }
-    }
-    focusNext.current = [];
-  });
-
-  const save = (widgets: Widget[], undo?: string) => app.savePrefs({ ...prefs, widgets }, undo);
-  const change = (id: WidgetId, patch: Partial<Widget>, undo?: string) => save(prefs.widgets.map((w) => (w.id === id ? { ...w, ...patch } : w)), undo);
-  const visible = prefs.widgets.filter((w) => w.visible);
-  const hidden = prefs.widgets.filter((w) => !w.visible);
-
-  const move = (id: WidgetId, target: WidgetId, undo?: string) => {
-    const widgets = moveWidget(prefs.widgets, id, prefs.widgets.findIndex((w) => w.id === target));
-    save(widgets, undo);
-    const shown = widgets.filter((w) => w.visible);
-    ui.announce(`${WIDGETS[id]}: ora in posizione ${shown.findIndex((w) => w.id === id) + 1} di ${shown.length}`);
-  };
-  const step = (id: WidgetId, by: -1 | 1) => {
-    const target = visible[visible.findIndex((w) => w.id === id) + by];
-    if (!target) return;
-    focusNext.current = by < 0 ? [`w-${id}-su`, `w-${id}-giu`] : [`w-${id}-giu`, `w-${id}-su`];
-    move(id, target.id);
-  };
-  const drag = usePointerDrag('data-widget', (id, over) => { if (id !== over) move(id as WidgetId, over as WidgetId, 'Riquadro spostato.'); });
-
-  const tools = (w: Widget, index: number) => (
-    <div className="widget-tools">
-      <button type="button" className="small handle" tabIndex={-1} aria-hidden="true" onPointerDown={(e) => drag.start(e, w.id, WIDGETS[w.id])}><Icon name="grip" size={16} />Trascina</button>
-      <button type="button" className="small" id={`w-${w.id}-su`} disabled={index === 0} onClick={() => step(w.id, -1)} aria-label={`Sposta su ${WIDGETS[w.id]}`}><Icon name="up" size={16} />Su</button>
-      <button type="button" className="small" id={`w-${w.id}-giu`} disabled={index === visible.length - 1} onClick={() => step(w.id, 1)} aria-label={`Sposta giù ${WIDGETS[w.id]}`}><Icon name="down" size={16} />Giù</button>
-      <button type="button" className="small wide-only" aria-pressed={w.wide} aria-label={`Largo: ${WIDGETS[w.id]}`} onClick={() => change(w.id, { wide: !w.wide })}><Icon name={w.wide ? 'wide' : 'narrow'} size={16} />Largo</button>
-      <button
-        type="button" className="small" id={`w-${w.id}-nascondi`} aria-label={`Nascondi ${WIDGETS[w.id]}`}
-        onClick={() => { focusNext.current = [`w-${w.id}-aggiungi`]; change(w.id, { visible: false }, `${WIDGETS[w.id]}: nascosto.`); }}
-      ><Icon name="hide" size={16} />Nascondi</button>
-      {w.id !== 'riepilogo' && (
-        <label className="inline">
-          <span>Quanti</span>
-          <select value={w.limit} onChange={(e) => change(w.id, { limit: Number(e.target.value) })}>
-            {[...new Set([...LIMITS, w.limit])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
-        </label>
-      )}
-    </div>
-  );
+  const view = activeView(prefs);
 
   const live = app.opportunities.filter(isLive);
   const confirmed = live.filter((o) => o.assessment.group === 'confirmed').length;
@@ -88,6 +43,16 @@ export function Oggi() {
     : confirmed === 0 ? `Nessuna confermata, ${clarify === 0 ? 'niente da chiarire' : `${clarify} da chiarire`}`
       : `${confirmed} ${confirmed === 1 ? 'confermata' : 'confermate'}, ${clarify === 0 ? 'niente da chiarire' : `${clarify} da chiarire`}`;
   const cerca = commands.get('cerca')!;
+
+  // Esc lascia il riquadro scelto (se non c'è un menu o una finestra che se lo prende)
+  useEffect(() => {
+    if (!ui.widgetId) return;
+    const on = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !ui.dialog && !document.querySelector(':popover-open')) ui.selectWidget(null);
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [ui.widgetId, ui.dialog]);
 
   return (
     <>
@@ -109,7 +74,6 @@ export function Oggi() {
         <div className="row head-actions">
           <button type="button" className="primary" disabled={!!cerca.off} onClick={cerca.run}><Icon name="refresh" size={18} />Cerca adesso</button>
           <button type="button" onClick={() => ui.open('add')}><Icon name="plus" size={18} />Aggiungi</button>
-          <button type="button" className="icon-only" aria-pressed={editing} aria-label={editing ? 'Fine personalizzazione' : 'Personalizza la pagina'} title={editing ? 'Fine' : 'Personalizza'} onClick={() => ui.setEditing(!editing)}><Icon name={editing ? 'check' : 'layout'} size={20} /></button>
         </div>
       </header>
 
@@ -124,258 +88,367 @@ export function Oggi() {
         </section>
       )}
 
-      {editing && (
-        <div className="editbar" role="group" aria-label="Personalizza la pagina">
-          <p><strong>Stai personalizzando.</strong> Trascina un riquadro dalla maniglia, oppure usa Su e Giù.</p>
-          <div className="row">
-            <label className="inline">
-              <span>Disposizione pronta</span>
-              <select value="" onChange={(e) => commands.get(`disposizione-${e.target.value as PresetId}`)?.run()}>
-                <option value="" disabled>Scegli</option>
-                {Object.entries(PRESETS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
-            </label>
-            {hidden.map((w) => (
-              <button
-                key={w.id} type="button" className="small add-widget" id={`w-${w.id}-aggiungi`}
-                onClick={() => { focusNext.current = [`w-${w.id}-nascondi`]; change(w.id, { visible: true }); ui.announce(`${WIDGETS[w.id]} aggiunto`); }}
-              ><Icon name="plus" size={16} />Aggiungi {WIDGETS[w.id].toLowerCase()}</button>
-            ))}
-            <button type="button" className="small solid" onClick={() => ui.setEditing(false)}>Fine</button>
-          </div>
-        </div>
-      )}
+      <ViewBar />
+      {editing && <EditBar />}
+      <Grid key={view.id} widgets={view.widgets} />
+    </>
+  );
+}
 
-      {visible.length === 0 && (
-        <Empty title="Hai nascosto tutti i riquadri"><p>Premi «Personalizza» e aggiungi quelli che ti servono.</p></Empty>
-      )}
-      <div className="dash">
-        {visible.map((w, index) => (
-          <section
-            key={w.id} data-widget={w.id} aria-labelledby={`w-${w.id}-titolo`}
-            className={['widget', `widget-${w.id}`, w.wide && 'wide', editing && 'editing', drag.dragging === w.id && 'dragging', drag.dragging && drag.over === w.id && drag.dragging !== w.id && 'target'].filter(Boolean).join(' ')}
-          >
-            <h2 id={`w-${w.id}-titolo`}>{WIDGETS[w.id]}</h2>
-            {editing && tools(w, index)}
-            <Body app={app} widget={w} />
-          </section>
-        ))}
+/** Le viste salvate: un tocco per cambiare, doppio tocco per rinominare. */
+function ViewBar() {
+  const app = useApp();
+  const ui = useUi();
+  const { prefs } = app;
+  const view = activeView(prefs);
+  const bar = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { bar.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [view.id, prefs.views.length]);
+
+  const open = (id: string) => { ui.selectWidget(null); app.savePrefs(openView(app.currentPrefs(), id)); };
+  const keys = (e: KeyboardEvent) => {
+    const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!by || (e.target as HTMLElement).tagName === 'INPUT') return;
+    const i = prefs.views.findIndex((v) => v.id === view.id);
+    const next = prefs.views[(i + by + prefs.views.length) % prefs.views.length]!;
+    e.preventDefault();
+    open(next.id);
+    requestAnimationFrame(() => bar.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus());
+  };
+  const rename = (id: string, name: string) => {
+    app.savePrefs(renameView(app.currentPrefs(), id, name));
+    ui.setRenaming(null);
+  };
+  const add = () => {
+    ui.selectWidget(null);
+    const next = addView(app.currentPrefs());
+    app.savePrefs(next, 'Vista nuova creata.');
+    ui.setRenaming(next.activeView);
+  };
+
+  return (
+    <div className="viewbar">
+      <div className="views" role="group" aria-label="Le tue viste" ref={bar} onKeyDown={keys}>
+        {prefs.views.map((v) => (ui.renaming === v.id ? (
+          <RenameView key={v.id} name={v.name} onDone={(name) => rename(v.id, name)} />
+        ) : (
+          <button
+            key={v.id} type="button" className="view-tab" aria-pressed={v.id === view.id} tabIndex={v.id === view.id ? 0 : -1}
+            onClick={() => open(v.id)} onDoubleClick={() => ui.setRenaming(v.id)}
+          >{v.name}</button>
+        )))}
       </div>
+      <div className="view-actions">
+        <button type="button" className="icon-button" aria-label="Nuova vista" title="Nuova vista" onClick={add}><Icon name="plus" /></button>
+        {ui.editing && <button type="button" className="icon-button" aria-label={`Rinomina la vista ${view.name}`} title="Rinomina la vista" onClick={() => ui.setRenaming(view.id)}><Icon name="pencil" /></button>}
+        {ui.editing && prefs.views.length > 1 && (
+          <button type="button" className="icon-button" aria-label={`Elimina la vista ${view.name}`} title="Elimina la vista" onClick={() => app.savePrefs(removeView(app.currentPrefs(), view.id), `Vista «${view.name}» eliminata.`)}><Icon name="trash" /></button>
+        )}
+        <button type="button" className="view-edit" aria-pressed={ui.editing} onClick={() => { ui.setEditing(!ui.editing); ui.selectWidget(null); }}>
+          <Icon name={ui.editing ? 'check' : 'layout'} size={18} /><span>{ui.editing ? 'Fine' : 'Personalizza'}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function RenameView({ name, onDone }: { name: string; onDone(name: string): void }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  const finish = (value: string) => { if (done.current) return; done.current = true; onDone(value); };
+  // il menu che ha chiesto il nome si sta ancora chiudendo: il campo prende il fuoco subito dopo
+  useEffect(() => { const t = setTimeout(() => ref.current?.select(), 30); return () => clearTimeout(t); }, []);
+  const submit = (e: FormEvent) => { e.preventDefault(); finish(ref.current!.value); };
+  return (
+    <form className="view-rename" onSubmit={submit}>
+      <input
+        ref={ref} aria-label="Nome della vista" defaultValue={name} maxLength={30} required
+        onBlur={(e) => finish(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(name); } }}
+      />
+    </form>
+  );
+}
+
+function EditBar() {
+  const app = useApp();
+  const ui = useUi();
+  const commands = useCommands();
+  return (
+    <div className="editbar" role="group" aria-label="Personalizza la pagina">
+      <p><strong>Stai personalizzando.</strong> <span>Trascina un riquadro dalla sua testata, tira l’angolo per le misure, tocca un riquadro per le sue opzioni.</span></p>
+      <div className="row">
+        <button type="button" className="small" onClick={() => ui.open('gallery')}><Icon name="plus" size={16} />Aggiungi riquadro</button>
+        <label className="inline">
+          <span className="sr-only">Disposizione pronta</span>
+          <select value="" onChange={(e) => commands.get(`disposizione-${e.target.value as PresetId}`)?.run()}>
+            <option value="" disabled>Disposizioni pronte</option>
+            {Object.entries(PRESETS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+        <button type="button" className="small" disabled={!app.canUndo} onClick={app.undoPrefs}><Icon name="undo" size={16} />Annulla</button>
+        <button type="button" className="small" disabled={!app.canRedo} onClick={app.redoPrefs}><Icon name="redo" size={16} />Ripeti</button>
+        <button type="button" className="small solid" onClick={() => { ui.setEditing(false); ui.selectWidget(null); }}>Fine</button>
+      </div>
+    </div>
+  );
+}
+
+/** I riquadri scivolano al posto nuovo invece di saltare. */
+function useGlide(dash: React.RefObject<HTMLDivElement | null>) {
+  const before = useRef(new Map<string, { x: number; y: number }>());
+  useLayoutEffect(() => {
+    const now = new Map<string, { x: number; y: number }>();
+    for (const el of dash.current?.querySelectorAll<HTMLElement>(':scope > [data-widget]') ?? []) {
+      const id = el.dataset.widget!;
+      const at = { x: el.offsetLeft, y: el.offsetTop };
+      const was = before.current.get(id);
+      now.set(id, at);
+      if (was && (was.x !== at.x || was.y !== at.y) && !calm()) {
+        el.animate([{ transform: `translate(${was.x - at.x}px, ${was.y - at.y}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+      }
+    }
+    before.current = now;
+  });
+}
+
+interface Resize { id: string; span: Span; height: Height }
+
+function Grid({ widgets }: { widgets: Widget[] }) {
+  const app = useApp();
+  const ui = useUi();
+  const dash = useRef<HTMLDivElement>(null);
+  const [preview, setPreview] = useState<Prefs | null>(null);
+  const previewRef = useRef<Prefs | null>(null);
+  const lastTarget = useRef<string | null>(null);
+  const [resize, setResize] = useState<Resize | null>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
+  const menuFor = useRef<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState(0);
+  const shown = preview ? activeView(preview).widgets : widgets;
+  useGlide(dash);
+
+  // un riquadro appena aggiunto si mostra: la pagina ci arriva e lo segnala
+  const known = useRef(new Set(widgets.map((w) => w.id)));
+  useEffect(() => {
+    const added = widgets.filter((w) => !known.current.has(w.id));
+    known.current = new Set(widgets.map((w) => w.id));
+    if (added.length !== 1) return;
+    const id = added[0]!.id;
+    setFresh(id);
+    dash.current?.querySelector(`[data-widget="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+    const t = setTimeout(() => setFresh(null), 1600);
+    return () => clearTimeout(t);
+  }, [widgets]);
+
+  const setLive = (p: Prefs | null) => { previewRef.current = p; setPreview(p); };
+  const drag = usePointerDrag('data-widget', () => {}, {
+    onOver(id, over) {
+      if (!over || over === id || over === lastTarget.current) return;
+      lastTarget.current = over;
+      const base = previewRef.current ?? app.currentPrefs();
+      setLive(moveWidget(base, id, activeView(base).widgets.findIndex((w) => w.id === over)));
+    },
+    onEnd(id, committed) {
+      const next = previewRef.current;
+      lastTarget.current = null;
+      setLive(null);
+      if (!committed || !next) return;
+      app.savePrefs(next, 'Riquadro spostato.');
+      const list = activeView(next).widgets;
+      const at = list.findIndex((w) => w.id === id);
+      ui.announce(`${widgetTitle(list[at]!)}: ora in posizione ${at + 1} di ${list.length}`);
+    },
+  });
+
+  /** Tira l'angolo: la larghezza scatta sulle colonne, l'altezza sulle tre misure o «quanto serve». */
+  const startResize = (e: ReactPointerEvent<HTMLButtonElement>, w: Widget) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const section = e.currentTarget.closest<HTMLElement>('[data-widget]')!;
+    const box = section.getBoundingClientRect();
+    const body = section.querySelector<HTMLElement>('.w-scroll')!.getBoundingClientRect();
+    const full = dash.current!.clientWidth;
+    const from = { x: e.clientX, y: e.clientY };
+    let next: Resize = { id: w.id, span: w.span, height: w.height };
+    const move = (ev: PointerEvent) => {
+      const wanted = ((box.width + ev.clientX - from.x) / full) * 6;
+      const span = SPANS.reduce<Span>((best, s) => (Math.abs(s - wanted) < Math.abs(best - wanted) ? s : best), 2);
+      const dy = ev.clientY - from.y;
+      let height: Height = w.height;
+      if (Math.abs(dy) > 40) {
+        const px = body.height + dy;
+        height = px > HEIGHT_PX.alto + 140 ? 'auto' : (Object.keys(HEIGHT_PX) as (keyof typeof HEIGHT_PX)[]).reduce((best, h) => (Math.abs(HEIGHT_PX[h] - px) < Math.abs(HEIGHT_PX[best] - px) ? h : best), 'basso');
+      }
+      next = { id: w.id, span, height };
+      setResize(next);
+    };
+    const end = (commit: boolean) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', key, true);
+      setResize(null);
+      if (commit && (next.span !== w.span || next.height !== w.height)) {
+        app.savePrefs(patchWidget(app.currentPrefs(), w.id, { span: next.span, height: next.height }), `${widgetTitle(w)}: ${SPAN_LABEL[next.span].toLowerCase()}, ${HEIGHTS[next.height].toLowerCase()}.`);
+      }
+    };
+    const up = () => end(true);
+    const cancel = () => end(false);
+    const key = (ev: globalThis.KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); end(false); } };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', key, true);
+    setResize(next);
+  };
+
+  const resizeKeys = (e: KeyboardEvent, w: Widget) => {
+    const heights = Object.keys(HEIGHTS) as Height[];
+    const span = e.key === 'ArrowRight' ? SPANS[SPANS.indexOf(w.span) + 1] : e.key === 'ArrowLeft' ? SPANS[SPANS.indexOf(w.span) - 1] : undefined;
+    const height = e.key === 'ArrowDown' ? heights[heights.indexOf(w.height) + 1] : e.key === 'ArrowUp' ? heights[heights.indexOf(w.height) - 1] : undefined;
+    if (!e.key.startsWith('Arrow')) return;
+    e.preventDefault();
+    if (!span && !height) return;
+    app.savePrefs(patchWidget(app.currentPrefs(), w.id, span ? { span } : { height: height! }), undefined, `misure-${w.id}`);
+    ui.announce(span ? SPAN_LABEL[span] : `Altezza: ${HEIGHTS[height!].toLowerCase()}`);
+  };
+
+  const openMenu = (id: string, x: number, y: number) => {
+    menuFor.current = { x, y };
+    ui.selectWidget(id);
+    setMenu((n) => n + 1);
+  };
+  const onContext = (e: MouseEvent, w: Widget) => {
+    // dentro il contenuto resta il menu del browser: copiare, aprire in un'altra scheda
+    if (!ui.editing && !(e.target as HTMLElement).closest('.widget-head')) return;
+    e.preventDefault();
+    openMenu(w.id, e.clientX, e.clientY);
+  };
+
+  const step = (id: string, by: -1 | 1) => {
+    const at = widgets.findIndex((w) => w.id === id);
+    if (at + by < 0 || at + by >= widgets.length) return;
+    app.savePrefs(moveWidget(app.currentPrefs(), id, at + by));
+    ui.announce(`${widgetTitle(widgets[at]!)}: ora in posizione ${at + by + 1} di ${widgets.length}`);
+    requestAnimationFrame(() => {
+      const root = dash.current?.querySelector(`[data-widget="${CSS.escape(id)}"]`);
+      const wanted = root?.querySelector<HTMLButtonElement>(by < 0 ? '[data-step="su"]' : '[data-step="giu"]');
+      (wanted && !wanted.disabled ? wanted : root?.querySelector<HTMLButtonElement>('[data-step]:not(:disabled)'))?.focus();
+    });
+  };
+
+  if (!shown.length) {
+    return (
+      <div className="empty view-empty">
+        <p className="empty-title">Questa vista è vuota</p>
+        <p>Scegli i riquadri uno per uno oppure parti da una disposizione pronta.</p>
+        <div className="row">
+          <button type="button" className="primary" onClick={() => ui.open('gallery')}><Icon name="plus" size={18} />Apri la galleria</button>
+          <EmptyPresets />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className={`dash${drag.dragging ? ' is-moving' : ''}`} ref={dash}>
+        {shown.map((w, index) => {
+          const size = resize?.id === w.id ? resize : w;
+          const selected = ui.widgetId === w.id;
+          const title = widgetTitle(w);
+          const quiet = w.type === 'riepilogo' && !ui.editing && !w.title;
+          return (
+            <section
+              key={w.id} data-widget={w.id} data-span={size.span} data-h={size.height} aria-labelledby={`w-${w.id}-titolo`}
+              className={['widget', `widget-${w.type}`, ui.editing && 'editing', selected && 'is-selected', drag.dragging === w.id && 'dragging', resize?.id === w.id && 'resizing', fresh === w.id && 'is-fresh'].filter(Boolean).join(' ')}
+              onContextMenu={(e) => onContext(e, w)}
+              onClick={(e) => { if (ui.editing && !(e.target as HTMLElement).closest('button, a, input, select, textarea, label')) ui.selectWidget(w.id); }}
+            >
+              <div
+                className={`widget-head${quiet ? ' is-quiet' : ''}`}
+                onPointerDown={(e) => { if (ui.editing && e.pointerType === 'mouse' && !(e.target as HTMLElement).closest('button')) drag.start(e, w.id, title); }}
+              >
+                {ui.editing && (
+                  <button type="button" className="icon-button handle" tabIndex={-1} aria-hidden="true" title="Trascina" onPointerDown={(e) => drag.start(e, w.id, title)}><Icon name="grip" size={18} /></button>
+                )}
+                <h2 id={`w-${w.id}-titolo`}>{title}</h2>
+                <div className="widget-tools">
+                  {ui.editing && (
+                    <>
+                      <button type="button" className="icon-button" data-step="su" disabled={index === 0} onClick={() => step(w.id, -1)} aria-label={`Sposta su ${title}`} title="Sposta su"><Icon name="up" size={16} /></button>
+                      <button type="button" className="icon-button" data-step="giu" disabled={index === shown.length - 1} onClick={() => step(w.id, 1)} aria-label={`Sposta giù ${title}`} title="Sposta giù"><Icon name="down" size={16} /></button>
+                      <button type="button" className="icon-button" onClick={() => { ui.selectWidget(null); app.savePrefs(removeWidget(app.currentPrefs(), w.id), `${title}: tolto.`); }} aria-label={`Togli ${title}`} title="Togli"><Icon name="cross" size={16} /></button>
+                    </>
+                  )}
+                  <button
+                    type="button" className="icon-button widget-more" aria-haspopup="menu" aria-label={`Opzioni di ${title}`} title="Opzioni del riquadro"
+                    onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openMenu(w.id, r.left, r.bottom); }}
+                  ><Icon name="dots" size={18} /></button>
+                </div>
+              </div>
+              <div
+                className="w-scroll"
+                {...(size.height === 'auto' ? {} : { tabIndex: 0, role: 'region', 'aria-label': `Contenuto di ${title}` })}
+              >
+                <WidgetBody widget={w} />
+              </div>
+              <button
+                type="button" className="resizer" aria-label={`Misure di ${title}: ${SPAN_LABEL[size.span]}, ${HEIGHTS[size.height].toLowerCase()}. Frecce per cambiare`}
+                title="Trascina per ridimensionare" onPointerDown={(e) => startResize(e, w)} onKeyDown={(e) => resizeKeys(e, w)}
+              ><span aria-hidden="true" /></button>
+              {resize?.id === w.id && <p className="resize-badge" aria-hidden="true">{SPAN_LABEL[size.span]}, {HEIGHTS[size.height].toLowerCase()}</p>}
+            </section>
+          );
+        })}
+      </div>
+      <WidgetMenu open={menu} at={menuFor} />
       {drag.ghost}
     </>
   );
 }
 
-function Body({ app, widget }: { app: App; widget: Widget }): ReactNode {
-  switch (widget.id) {
-    case 'riepilogo': return <Summary app={app} />;
-    case 'confermate':
-    case 'chiarire':
-    case 'aggiornamenti': return <Cards app={app} kind={widget.id} limit={widget.limit} />;
-    case 'candidature': return <Applications app={app} limit={widget.limit} />;
-    case 'ricerca': return <Search app={app} limit={widget.limit} />;
-    case 'scarti': return <Discards app={app} limit={widget.limit} />;
-    case 'tragitti': return <Commutes app={app} limit={widget.limit} />;
-  }
-}
-
-/** Lo stato vuoto di partenza: dice cosa manca prima di poter vedere annunci. */
-function nothingYet(app: App): ReactNode {
-  const { server } = app;
-  if (server.items.length) return null;
-  if (!server.sources.length) {
-    return <Empty title="Nessuna fonte"><p><a href="#/fonti">Aggiungi una fonte</a> oppure <a href="#/annunci">aggiungi un annuncio a mano</a>.</p></Empty>;
-  }
-  if (server.run?.status === 'failed') {
-    return <Empty title="L'ultima ricerca non è riuscita"><p>Non significa che non ci siano annunci. <a href="#/fonti">Controlla le fonti</a> e riprova.</p></Empty>;
-  }
-  if (!server.run) return <Empty title="Non hai ancora cercato"><p>Premi «Cerca adesso» in cima alla pagina.</p></Empty>;
-  return <Empty title="Nessun annuncio raccolto"><p>Le fonti controllate non hanno dato annunci pertinenti. Puoi <a href="#/fonti">aggiungerne altre</a> o <a href="#/criteri">allargare i criteri</a>.</p></Empty>;
-}
-
-function Summary({ app }: { app: App }) {
-  const empty = nothingYet(app);
-  if (empty) return empty;
-  const status = app.server.run?.status;
+function EmptyPresets() {
+  const commands = useCommands();
   return (
     <>
-      {(status === 'failed' || status === 'partial') && (
-        <p className="callout">
-          {status === 'failed' ? "L'ultima ricerca non è riuscita" : "L'ultima ricerca è incompleta"}: questi numeri riguardano solo gli annunci già raccolti.
-        </p>
-      )}
-      <Sieve />
+      {(['iniziale', 'essenziale', 'analisi'] as const).map((p) => (
+        <button key={p} type="button" onClick={() => commands.get(`disposizione-${p}`)?.run()}>{PRESETS[p]}</button>
+      ))}
     </>
   );
 }
 
-function Cards({ app, kind, limit }: { app: App; kind: 'confermate' | 'chiarire' | 'aggiornamenti'; limit: number }) {
-  const ui = useUi();
-  const empty = nothingYet(app);
-  if (empty) return empty;
-  const list = app.opportunities.filter((o) => isLive(o) && (
-    kind === 'confermate' ? o.assessment.group === 'confirmed'
-      : kind === 'chiarire' ? o.assessment.group === 'clarify'
-        : !!o.reportedAt && o.changes.some((c) => c.at > o.reportedAt!)
-  )).sort(byScore);
-  if (!list.length) {
-    if (kind === 'aggiornamenti') {
-      return <Empty title="Nessun cambiamento"><p>Gli annunci già segnalati non sono cambiati. I precedenti sono nei <a href="#/report">report</a>.</p></Empty>;
-    }
-    if (kind === 'chiarire') return <Empty title="Niente da chiarire"><p><a href="#/annunci">Guarda tutti gli annunci</a>.</p></Empty>;
-    return (
-      <Empty title="Nessuna confermata per ora">
-        <p>Può succedere. Guarda <a href="#/annunci?gruppo=clarify">quelle da chiarire</a> o <button type="button" className="link" onClick={() => ui.setTrialOpen(true)}>prova criteri diversi</button>.</p>
-      </Empty>
-    );
-  }
-  const href = kind === 'confermate' ? '#/annunci?gruppo=confirmed' : kind === 'chiarire' ? '#/annunci?gruppo=clarify' : '#/annunci';
-  return (
-    <>
-      <div className="rows">{list.slice(0, limit).map((o) => <ListingRow key={o.id} o={o} />)}</div>
-      {list.length > limit && <p><a href={href}>Mostrate {limit} di {list.length}: vai agli annunci</a></p>}
-    </>
-  );
-}
-function Applications({ app, limit }: { app: App; limit: number }) {
-  // Più righe per la stessa candidatura: conta lo stato inviato più recente, altrimenti l'ultimo.
-  const groups = new Map<string, ApplicationEvent[]>();
-  const newest = [...app.server.applications].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || Number(b.id) - Number(a.id));
-  for (const a of newest) {
-    const key = `${a.employer.trim().toLowerCase()}|${a.title.trim().toLowerCase()}`;
-    groups.set(key, [...(groups.get(key) ?? []), a]);
-  }
-  const current = [...groups.values()].map((list) => list.find((a) => SENT_STATUSES.includes(a.status)) ?? list[0]!);
-  if (!current.length) {
-    return <Empty title="Nessuna candidatura"><p>Apri un annuncio per annotare a che punto sei, oppure vai alle <a href="#/candidature">candidature</a>.</p></Empty>;
-  }
-  const counts = new Map<ApplicationEvent['status'], number>();
-  for (const a of current) counts.set(a.status, (counts.get(a.status) ?? 0) + 1);
-  return (
-    <>
-      <div className="pipeline">
-        {(['saved', 'ready', 'applied', 'interview', 'offer'] as const).map((s) => (
-          <p key={s} className={counts.get(s) ? 'has' : undefined}><strong>{counts.get(s) ?? 0}</strong><span>{STATUS_LABEL[s]}</span></p>
-        ))}
-      </div>
-      <ul className="plain">
-        {current.slice(0, limit).map((a) => (
-          <li key={a.id}>
-            <div>
-              {a.opportunityId && app.opportunities.some((o) => o.id === a.opportunityId)
-                ? <a href={`#/annuncio/${a.opportunityId}`}>{a.title || a.employer}</a>
-                : <strong>{a.title || a.employer}</strong>}
-              <p className="hint">{a.employer}, {a.date ? day(a.date) : 'data non indicata'}</p>
-            </div>
-            <span className="tag">{STATUS_LABEL[a.status]}</span>
-          </li>
-        ))}
-      </ul>
-      <p><a href="#/candidature">Tutte le candidature</a></p>
-    </>
-  );
-}
+const MENU_GROUPS: { label: string; match: (id: string) => boolean }[] = [
+  { label: 'Riquadro', match: (id) => id === 'riquadro-impostazioni' || id === 'riquadro-duplica' },
+  { label: 'Larghezza', match: (id) => id.startsWith('riquadro-larghezza-') },
+  { label: 'Altezza', match: (id) => id.startsWith('riquadro-altezza-') },
+  { label: 'Posizione', match: (id) => id === 'riquadro-su' || id === 'riquadro-giu' || id === 'riquadro-togli' },
+];
 
-function Search({ app, limit }: { app: App; limit: number }) {
-  const { server, settings } = app;
-  const plan = settings.schedule;
-  const rank = (s: (typeof server.sources)[number]) => (s.enabled && s.result === 'errore' ? 0 : s.enabled ? 1 : 2);
-  const sources = [...server.sources].sort((a, b) => rank(a) - rank(b));
-  const otherProblems = (server.run?.results ?? []).filter((r) => !r.ok && !server.sources.some((s) => s.name === r.name));
-  return (
-    <>
-      <p>
-        {plan.enabled && plan.weekdays.length
-          ? `Ricerca automatica attiva alle ${plan.time} (${plan.timezone}): ${plan.weekdays.length === 7 ? 'tutti i giorni' : plan.weekdays.map((d) => DAY_LABEL[d]).join(', ')}.`
-          : 'Ricerca automatica spenta: parte solo quando premi «Cerca adesso».'}
-        {' '}<a href="#/criteri/ricerca">Cambia orari</a>
-      </p>
-      {otherProblems.map((r, i) => <p key={i} className="callout is-error">{r.name}: {r.message}</p>)}
-      {sources.length === 0 ? (
-        <Empty title="Nessuna fonte"><p><a href="#/fonti">Aggiungi la prima fonte</a> per raccogliere annunci.</p></Empty>
-      ) : (
-        <>
-          <ul className="plain">
-            {sources.slice(0, limit).map((s) => {
-              const state = !s.enabled ? ['tag', 'In pausa'] : s.result === 'errore' ? ['mark mark-excluded', 'Non ha risposto'] : s.result === 'ok' ? ['mark mark-confirmed', 'Letta'] : ['mark mark-clarify', 'Non ancora letta'];
-              return (
-                <li key={s.id}>
-                  <div>
-                    <strong>{s.name}</strong>
-                    <p className="hint">{s.message ? `${s.message}. ` : ''}Controllo: {when(s.checkedAt, plan.timezone)}</p>
-                  </div>
-                  <span className={state[0]}>{state[1]}</span>
-                </li>
-              );
-            })}
-          </ul>
-          <p><a href="#/fonti">{sources.length > limit ? `Tutte le ${sources.length} fonti` : 'Gestisci le fonti'}</a></p>
-        </>
-      )}
-    </>
-  );
-}
+/** Il menu del riquadro (puntini o tasto destro): le stesse voci della scheda «Riquadro» del nastro. */
+function WidgetMenu({ open, at }: { open: number; at: React.RefObject<{ x: number; y: number } | null> }) {
+  const commands = useCommands();
+  const ref = useRef<HTMLDivElement>(null);
+  const items: Command[] = [...commands.values()].filter((c) => c.id.startsWith('riquadro-'));
 
-function Discards({ app, limit }: { app: App; limit: number }) {
-  const ui = useUi();
-  const stopped = app.opportunities.flatMap((o) => { const s = stopOf(o); return s ? [s] : []; });
-  if (!stopped.length) {
-    return nothingYet(app) ?? <Empty title="Nessun annuncio scartato"><p>Tutti gli annunci raccolti sono ancora in gioco.</p></Empty>;
-  }
-  const counts = MESHES.map((m) => ({ m, n: stopped.filter((s) => s.mesh === m.id).length })).filter((x) => x.n).sort((a, b) => b.n - a.n);
-  return (
-    <>
-      <p className="sub">{stopped.length} {stopped.length === 1 ? 'annuncio fermato' : 'annunci fermati'}. Scegli un motivo per vederli nel setaccio.</p>
-      <ul className="bars">
-        {counts.slice(0, limit).map(({ m, n }) => (
-          <li key={m.id}>
-            <button type="button" onClick={() => { ui.setBin(m.id); document.querySelector('.widget-riepilogo')?.scrollIntoView({ block: 'start' }); }}>
-              <span>{m.label}</span><span className="bar" aria-hidden="true"><span style={{ width: `${(n / counts[0]!.n) * 100}%` }} /></span><strong>{n}</strong>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p><a href="#/annunci?gruppo=excluded">Vedi gli annunci scartati</a></p>
-    </>
-  );
-}
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !open || !at.current) return;
+    if (!el.matches(':popover-open')) el.showPopover();
+    placePopover(el, { left: at.current.x, top: at.current.y, bottom: at.current.y });
+    el.querySelector<HTMLElement>('button')?.focus();
+  }, [open]);
 
-/** Andata e ritorno di ogni annuncio, con la tacca del tuo limite. */
-function Commutes({ app, limit }: { app: App; limit: number }) {
-  const c = app.settings.commute;
-  if (!c.enabled) {
-    return <Empty title="Il tragitto è spento"><p><a href="#/criteri/tragitto">Attivalo nei criteri</a> per confrontare andata e ritorno.</p></Empty>;
-  }
-  const rows = app.opportunities.filter((o) => o.commute && isLive(o))
-    .map((o) => ({ o, out: worstMinutes(o, 'outbound'), back: worstMinutes(o, 'inbound') }))
-    .sort((a, b) => ((a.out ?? 9999) + (a.back ?? 9999)) - ((b.out ?? 9999) + (b.back ?? 9999)));
-  if (!rows.length) {
-    return <Empty title="Nessun tragitto da confrontare"><p>Apri un annuncio e premi «Calcola tragitto», oppure controlla la partenza nei <a href="#/criteri/tragitto">criteri</a>.</p></Empty>;
-  }
-  const scale = Math.max(c.outbound.maxMinutes, c.inbound.maxMinutes, ...rows.flatMap((r) => [r.out ?? 0, r.back ?? 0])) * 1.08;
-  const bar = (label: string, minutes: number | null, max: number) => (
-    <div className="ride">
-      <span>{label}</span>
-      <span className="ride-track" aria-hidden="true">
-        {minutes != null && <span className={minutes > max ? 'over' : undefined} style={{ width: `${(minutes / scale) * 100}%` }} />}
-        <i style={{ left: `${(max / scale) * 100}%` }} />
-      </span>
-      <strong>{minutes == null ? 'non verificato' : `${minutes} min`}{minutes != null && minutes > max && <span className="over-text">, oltre</span>}</strong>
+  return (
+    <div ref={ref} popover="auto" className="menu widget-menu" role="menu" aria-label="Opzioni del riquadro" onKeyDown={(e) => menuKeys(e, true)}>
+      {MENU_GROUPS.map((g) => (
+        <div key={g.label} role="group" aria-label={g.label}>
+          <p className="menu-label" role="presentation">{g.label}</p>
+          {items.filter((c) => g.match(c.id)).map((c) => <MenuItem key={c.id} c={c} asMenu onDone={() => ref.current?.hidePopover()} />)}
+        </div>
+      ))}
     </div>
-  );
-  return (
-    <>
-      <p className="sub">Tempo totale nel giorno peggiore tra quelli controllati. La tacca è il tuo limite: {c.outbound.maxMinutes} min all'andata, {c.inbound.maxMinutes} al ritorno.</p>
-      <ul className="rides">
-        {rows.slice(0, limit).map(({ o, out, back }) => (
-          <li key={o.id}>
-            <p><button type="button" className="link" onClick={() => go(`annuncio/${o.id}`)}>{o.listing.title}</button> <span className="hint">{employerName(o)}</span> <SourceBadge provider={o.listing.provider} /></p>
-            {c.outbound.enabled && bar('Andata', out, c.outbound.maxMinutes)}
-            {c.inbound.enabled && bar('Ritorno', back, c.inbound.maxMinutes)}
-          </li>
-        ))}
-      </ul>
-      {rows.length > limit && <p className="hint">Mostrati {limit} di {rows.length}.</p>}
-    </>
   );
 }

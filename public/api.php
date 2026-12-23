@@ -200,6 +200,7 @@ function vg_esegui(): never
             vg_json(['ok' => true]);
         case 'annuncio-togli':
             vg_q('DELETE FROM vg_annunci WHERE id = ? AND utente_id = ?', [$id, $u]);
+            vg_stacca_candidature($u, $id);
             vg_json(['ok' => true]);
 
         case 'candidatura':
@@ -227,6 +228,10 @@ function vg_esegui(): never
         case 'cancella-tutto':
             if (($d['confirm'] ?? '') !== 'CANCELLA') vg_errore('Scrivi CANCELLA per confermare.');
             vg_cancella_persona($u, true);
+            vg_json(['ok' => true]);
+
+        case 'seguito':
+            vg_salva_seguito($u, $d['key'] ?? null, $d['data'] ?? null, $d['old'] ?? []);
             vg_json(['ok' => true]);
         default:
             vg_errore('Azione sconosciuta.', 404);

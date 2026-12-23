@@ -1,8 +1,9 @@
 import { normalizeEmployer } from './employer.ts';
-import { fold, words } from './text.ts';
+import { words } from './text.ts';
 import type { Listing, Opportunity } from './types.ts';
 
-const TRACKING = /^(utm_.*|gclid|fbclid|msclkid|mc_[ce]id|trk|trackingid|refid|ref|source|src|gh_src|lever-source.*|lever-origin|ashby_src)$/i;
+// Solo parametri che di certo servono a tracciare: «ref» o «src» a volte dicono quale annuncio è.
+const TRACKING = /^(utm_.*|gclid|fbclid|msclkid|mc_[ce]id|trk|trackingid|gh_src|lever-source.*|lever-origin|ashby_src)$/i;
 
 export function canonicalUrl(raw: string): string {
   try {
@@ -23,20 +24,40 @@ export function findSame(listing: Listing, existing: Opportunity[]): Opportunity
     ?? existing.find((o) => listing.url && canonicalUrl(o.listing.url) === url);
 }
 
-function similarity(a: string, b: string): number {
+const GENDER = /[([]?\s*(?<![\p{L}\p{N}])(?:[mfdxw]\s*[/|]\s*){1,3}[mfdxwn](?![\p{L}\p{N}])\s*[)\]]?/giu;
+
+/** La città principale di una sede, per confrontare «Milano, Lombardia» con «Milano». */
+const city = (location: string | null): string => words(location?.split(/[,/(|]/)[0] ?? '').trim();
+const sameCity = (a: string, b: string): boolean => !a || !b || a.startsWith(b) || b.startsWith(a);
+
+/** Il titolo senza genere, punteggiatura e sede ripetuta in coda. */
+function bareTitle(listing: Listing): string {
+  const title = words(listing.title.replace(GENDER, ' ')).trim();
+  const where = city(listing.location);
+  return where && title.endsWith(` ${where}`) ? title.slice(0, -where.length - 1) : title;
+}
+
+/**
+ * Quanto del testo più corto sta in quello più lungo: un aggregatore ne riporta solo l'inizio,
+ * una bacheca può aggiungerci un piè di pagina. Sotto le 8 parole non si può dire.
+ */
+function overlap(a: string, b: string): number {
   const set = (s: string) => new Set(words(s).split(' ').filter((w) => w.length > 3));
   const x = set(a), y = set(b);
-  if (!x.size || !y.size) return 0;
+  const small = Math.min(x.size, y.size);
+  if (!small) return 0;
   let common = 0;
   for (const w of x) if (y.has(w)) common++;
-  return common / (x.size + y.size - common);
+  return small >= 8 ? common / small : common / (x.size + y.size - common);
 }
 
 export function findPossibleDuplicate(listing: Listing, existing: Opportunity[]): Opportunity | undefined {
   if (!listing.employer) return undefined;
   const employer = normalizeEmployer(listing.employer);
+  const title = bareTitle(listing);
   return existing.find((o) => o.listing.employer && normalizeEmployer(o.listing.employer) === employer
-    && fold(o.listing.title) === fold(listing.title) && similarity(o.listing.description, listing.description) > 0.6);
+    && bareTitle(o.listing) === title && sameCity(city(o.listing.location), city(listing.location))
+    && overlap(o.listing.description, listing.description) > 0.8);
 }
 
 export function diffOpportunity(before: Opportunity, after: Opportunity, at: string): Opportunity['changes'] {
