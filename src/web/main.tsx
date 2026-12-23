@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/bricolage-grotesque/standard.css';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import './styles.css';
+import './phone.css';
 import { httpBackend, type Backend, type ServerState } from './backend.ts';
 import { demoBackend } from './demo.ts';
 import { AppProvider } from './store.tsx';

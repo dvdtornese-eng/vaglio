@@ -7,6 +7,7 @@ import { CommandSheet, ListingStrip, Nav, TopBar } from './Nav.tsx';
 import { Palette } from './Palette.tsx';
 import { AddDialog, DeleteDialog, HelpDialog } from './Dialogs.tsx';
 import { Toasts } from './Toasts.tsx';
+import { usePhone } from './phone.ts';
 import { TrialBar, TrialPanel } from './TrialPanel.tsx';
 import { Oggi } from './views/Oggi.tsx';
 import { Opportunita } from './views/Opportunita.tsx';
@@ -61,6 +62,7 @@ function Frame() {
     d.dataset.accent = app.prefs.accent;
     d.dataset.density = app.prefs.density;
   }, [app.prefs]);
+  usePhone(app, `${PAGES.find((p) => p.path === (ui.page === 'annuncio' ? 'annunci' : ui.page))!.label} · Vaglio`);
 
   const views: Record<string, ReactNode> = {
     oggi: <Oggi />, annunci: <Opportunita />, annuncio: <Dettaglio id={ui.arg ?? ''} />, candidature: <Candidature />,

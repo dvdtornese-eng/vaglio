@@ -1,1 +1,16 @@
-{ "name": "Vaglio", "short_name": "Vaglio", "lang": "it", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#ffffff", "theme_color": "#0e5e66", "icons": [{ "src": "icona.svg", "sizes": "any", "type": "image/svg+xml" }] }
+{
+  "name": "Vaglio",
+  "short_name": "Vaglio",
+  "lang": "it",
+  "id": "./",
+  "start_url": "./",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f0f3f4",
+  "theme_color": "#0b3138",
+  "icons": [
+    { "src": "icona-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icona-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icona-maschera.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

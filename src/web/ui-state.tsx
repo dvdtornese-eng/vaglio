@@ -1,5 +1,6 @@
 // Stato dell'interfaccia: pagina, annuncio selezionato, finestre aperte. Niente di questo tocca i dati.
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { changePage } from './phone.ts';
 import type { BinId } from './sieve.ts';
 
 export type Dialog = null | 'palette' | 'help' | 'add' | 'delete' | 'sheet';
@@ -51,15 +52,23 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [said, setSaid] = useState('');
 
   useEffect(() => {
+    let current = read(), browserAnimated = false;
+    const before = history.scrollRestoration;
+    history.scrollRestoration = 'manual';
+    const pop = (e: PopStateEvent) => { browserAnimated = !!(e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition; };
     const on = () => {
-      const next = read();
-      setRoute(next); setPicked(null); open(null); window.scrollTo(0, 0);
-      if (next.page !== 'oggi') setEditing(false);
-      // sul telefono il foglio di prova coprirebbe le pagine che non giudicano annunci; la prova resta attiva
-      if (!matchMedia('(min-width: 900px)').matches && !['oggi', 'annunci', 'annuncio'].includes(next.page)) setTrialOpen(false);
+      const from = current, next = (current = read());
+      changePage(from, next, () => {
+        setRoute(next); setPicked(null); open(null);
+        if (next.page !== 'oggi') setEditing(false);
+        // sul telefono il foglio di prova coprirebbe le pagine che non giudicano annunci; la prova resta attiva
+        if (!matchMedia('(min-width: 900px)').matches && !['oggi', 'annunci', 'annuncio'].includes(next.page)) setTrialOpen(false);
+      }, browserAnimated);
+      browserAnimated = false;
     };
+    window.addEventListener('popstate', pop);
     window.addEventListener('hashchange', on);
-    return () => window.removeEventListener('hashchange', on);
+    return () => { history.scrollRestoration = before; window.removeEventListener('popstate', pop); window.removeEventListener('hashchange', on); };
   }, []);
 
   const setCollapsed = useCallback((v: boolean) => { setCollapsedState(v); store('vaglio.barra-chiusa', v); }, []);

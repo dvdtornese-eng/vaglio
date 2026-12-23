@@ -16,3 +16,5 @@
   fonte). Le piste di un datore escluso o con dati dichiarati fuori criterio risultano escluse.
 - 2026-12-23 — Pubblicazione: il caricamento FTPS verifica anche il certificato di Aruba intestato all'hosting e ne fissa la
   chiave; tolta l'azione di terzi. L'interruttore accetta «SI» maiuscolo.
+- 2026-12-23 — Telefono: gesti (riga, foglio, trascina per aggiornare), passaggio animato tra le pagine, posto
+  ritrovato negli elenchi, icone per la schermata Home, bersagli da 44 px, niente zoom sui campi.
