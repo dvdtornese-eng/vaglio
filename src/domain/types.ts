@@ -81,13 +81,28 @@ export interface DirectionCheck {
   walkMinutes: number | null;
   itinerary: Itinerary | null;
   reasons: string[];
+  /** Gestori i cui orari non arrivano alla data di prova: il risultato può essere peggiore del vero. */
+  missing?: string[];
+  /** La data che si voleva provare, se al suo posto ne è stata usata una vicina. */
+  insteadOf?: string;
+  /** Anche la data usata al suo posto non ha tutti gli orari. */
+  partial?: boolean;
+  /** Minuti dichiarati da te (casa e ufficio), già dentro il totale e il viaggio. */
+  extraMinutes?: number;
+}
+
+export interface Destination {
+  label: string; lat: number; lon: number; precision: string;
+  /** Trovata cercando il nome del datore, non un indirizzo: `ambiguous` se ci sono più posti con quel nome. */
+  byName?: boolean;
+  ambiguous?: boolean;
 }
 
 export interface CommuteCheck {
   state: GateState;
   borderline: boolean;
   summary: string;
-  destination: { label: string; lat: number; lon: number; precision: string } | null;
+  destination: Destination | null;
   checks: DirectionCheck[];
   checkedAt: string;
   source: string;
