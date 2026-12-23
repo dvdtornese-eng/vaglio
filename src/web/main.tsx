@@ -11,6 +11,8 @@ import { httpBackend, type Backend, type ServerState } from './backend.ts';
 import { demoBackend } from './demo.ts';
 import { AppProvider } from './store.tsx';
 import { Shell } from './App.tsx';
+// per ultimo: corregge per il dito e lo schermo piccolo quello che viene prima
+import './phone.css';
 
 // Dal link pubblico del sito che la ospita (/p/…) il server non dà niente a nessuno: si mostra la demo, con dati inventati.
 const demo = new URLSearchParams(location.search).has('demo') || location.pathname.startsWith('/p/');

@@ -83,8 +83,8 @@ export function ListingRow({ o, onPick, picked, level = 3 }: { o: Opportunity; o
           </dl>
         )}
         <div className="lrow-actions">
-          <button type="button" className="icon-button" aria-label={`Salva: ${o.listing.title}`} title="Salva" disabled={!!o.applicationStatus} onClick={() => { void app.setStatusFor(o, 'saved'); }}><Icon name="bookmark" size={18} /></button>
-          <button type="button" className="icon-button" aria-label={`Segna inviata: ${o.listing.title}`} title="Segna inviata" disabled={sent} onClick={() => { void app.setStatusFor(o, 'applied'); }}><Icon name="send" size={18} /></button>
+          <button type="button" className="icon-button" data-swipe-action="save" aria-label={`Salva: ${o.listing.title}`} title="Salva" disabled={!!o.applicationStatus} onClick={() => { void app.setStatusFor(o, 'saved'); }}><Icon name="bookmark" size={18} /></button>
+          <button type="button" className="icon-button" data-swipe-action="sent" aria-label={`Segna inviata: ${o.listing.title}`} title="Segna inviata" disabled={sent} onClick={() => { void app.setStatusFor(o, 'applied'); }}><Icon name="send" size={18} /></button>
           {url && <a className="icon-button" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Apri l'annuncio originale: ${o.listing.title} (nuova scheda)`} title="Apri l'annuncio originale"><Icon name="open" size={18} /></a>}
         </div>
       </div>

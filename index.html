@@ -3,10 +3,18 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0e5e66" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Vaglio" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="theme-color" content="#0b3138" />
     <meta name="robots" content="noindex, nofollow" />
     <title>Vaglio</title>
-    <link rel="manifest" href="./manifest.webmanifest" />
+    <!-- dietro l'accesso di un sito ospite il manifesto va chiesto con i cookie -->
+    <link rel="manifest" href="./manifest.webmanifest" crossorigin="use-credentials" />
+    <!-- l'icona è scritta qui dentro: iOS la chiede senza accesso, e da fuori non si leggerebbe (copia di public/icona-180.png) -->
+    <link rel="apple-touch-icon" href="data:image/png;base64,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" />
     <link rel="icon" href="./icona.svg" type="image/svg+xml" />
   </head>
   <body>

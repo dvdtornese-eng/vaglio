@@ -1,0 +1,143 @@
+/* Telefono e tocco. Si carica dopo styles.css: qui c'è solo ciò che cambia con il dito, lo schermo piccolo
+   o l'app aperta dalla schermata Home. Le regole :hover valgono solo con un mouse vero (vedi vite.config.ts). */
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+button, a, summary, label, select, input { touch-action: manipulation; }
+button, summary, .nav, .strip, .topbar, .segmented, .tabs { -webkit-user-select: none; user-select: none; }
+button, .button, .nav a, .lrow-actions a { -webkit-touch-callout: none; }
+
+/* ---------- la risposta al dito ---------- */
+@media (hover: none) {
+  button, .button, .icon-button, .nav a, .tabs a { transition: transform 0.12s ease-out, background-color 0.12s, filter 0.12s; }
+  button:not(:disabled, [aria-disabled='true'], .mesh, .swatch):active, .button:active, a.icon-button:active { transform: scale(0.96); filter: brightness(0.94); }
+  .nav a:active .icon, .nav button:active .nav-orb { transform: scale(0.88); }
+  .mesh:active { background: rgb(255 255 255 / 0.14); }
+  .lrow:active:not(:has(button:active, a:active)), .report-row:active, .tabs a:active, .pal-item:active { background-color: var(--tint); }
+  .pal-item:active { color: var(--ink); }
+}
+
+/* ---------- misure da dito ---------- */
+@media (pointer: coarse) {
+  /* sotto i 16px iOS ingrandisce la pagina quando tocchi un campo */
+  input, select, textarea, .inline select, .pick select, .trial .pick select { font-size: max(16px, 1em); }
+  button, .button, button.small, input, select, .segmented button, .inline select, .pick select, .trial .pick select,
+  .tabs a, .toast-action, .rows button, .trial-foot button, .topbar-try { min-height: 44px; }
+  .icon-button { min-height: 44px; min-width: 44px; }
+  button.link { min-height: 40px; }
+  .rides button.link, .source-badge { min-height: 28px; }
+  .mesh { min-height: 0; }
+  .swatch { min-height: 44px; min-width: 44px; }
+  summary { padding-block: 9px; }
+  .check { min-height: 44px; }
+  input[type='checkbox'], input[type='radio'] { min-height: 0; width: 24px; height: 24px; }
+  input[type='range'] { min-height: 44px; }
+  input[type='range']::-webkit-slider-thumb { width: 30px; height: 30px; margin-top: -12px; }
+  .lrow-actions { gap: 6px; }
+  .brand { min-height: 44px; }
+  .widget-tools .icon-button { min-width: 44px; min-height: 44px; }
+  .editbar select, .view-rename input, .view-edit { min-height: 44px; }
+  .w-chip, .button.small, .w-apps select { min-height: 44px; }
+  .w-apps select { font-size: max(16px, 1em); }
+  .w-apps a { display: inline-block; padding-block: 8px; }
+  .an-tabs a { min-height: 44px; }
+}
+
+/* ---------- gesti ---------- */
+@media (pointer: coarse) {
+  .lrow { position: relative; overflow: hidden; touch-action: pan-y; }
+}
+.lrow[data-swipe] > * { transform: translateX(var(--dx)); }
+.lrow[data-swipe]::after { position: absolute; inset: 0 auto 0 0; width: max(0px, var(--dx)); display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; font-weight: 800; font-size: 0.9rem; background: var(--tint); color: var(--ink); content: 'Salva'; }
+.lrow[data-swipe^='sent']::after { inset: 0 0 0 auto; width: max(0px, calc(-1 * var(--dx))); content: 'Inviata'; }
+.lrow[data-swipe$='-off']::after { content: 'Già fatto'; font-size: 0.72rem; color: var(--soft); background: var(--sunk); }
+.lrow[data-swipe][data-ready]::after { background: var(--accent); color: var(--on-accent); }
+.toast[data-swipe] { transform: translateX(var(--dx)); animation: none; }
+.toast { touch-action: pan-y; }
+
+.pull { position: fixed; z-index: 45; top: calc(env(safe-area-inset-top) - 44px); left: 50%; width: 36px; height: 36px; border-radius: 50%; background: var(--surface); box-shadow: 0 4px 14px rgb(0 0 0 / 0.28); opacity: 0; pointer-events: none; transform: translate(-50%, 0); }
+.pull::before { content: ''; position: absolute; inset: 9px; border: 3px solid var(--accent); border-right-color: transparent; border-radius: 50%; }
+.pull.is-on { opacity: 0.6; }
+.pull.is-ready, .pull.is-loading { opacity: 1; }
+.pull.is-loading::before { animation: spin 0.8s linear infinite; }
+
+/* ---------- finestre dal basso ---------- */
+dialog .dialog-box { overscroll-behavior: contain; transition: transform 0.18s ease-out; }
+html:has(dialog[open]) { overflow: hidden; }
+.dialog-head h2 { min-width: 0; }
+@media (max-width: 599px) {
+  .dialog:not(.palette), .dialog.drawer { margin: auto 0 0; width: 100%; max-width: 100vw; height: auto; max-height: calc(100dvh - env(safe-area-inset-top) - 24px); }
+  .dialog:not(.palette) .dialog-box, .dialog.drawer .dialog-box { height: auto; border-radius: 20px 20px 0 0; padding-top: 6px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  /* la maniglia: si tira giù per chiudere */
+  .dialog:not(.palette) .dialog-box::before { content: ''; flex: none; align-self: center; width: 38px; height: 5px; border-radius: 99px; background: var(--line); margin-bottom: -6px; }
+  .dialog:not(.palette) .dialog-head { touch-action: none; }
+  .dialog:not(.palette)[open] .dialog-box { animation: sheet-up 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  /* le finestre con campi da scrivere restano alte: la tastiera copre il fondo, non il campo */
+  .dialog.drawer, .dialog.drawer .dialog-box { height: calc(100dvh - env(safe-area-inset-top) - 24px); }
+  .dialog.drawer .dialog-box { height: 100%; }
+  .dialog.palette { margin-top: calc(env(safe-area-inset-top) + 8px); max-height: 70dvh; }
+}
+@keyframes sheet-up { from { transform: translateY(100%); } }
+
+/* ---------- passaggio tra le pagine ---------- */
+:root[data-nav] .content { view-transition-name: page; }
+:root[data-nav] .topbar { view-transition-name: topbar; }
+:root[data-nav] .nav { view-transition-name: nav; }
+:root[data-nav] .strip { view-transition-name: strip; }
+::view-transition-group(*) { animation-duration: 0.24s; }
+:root[data-nav] { --from: 28px; }
+:root[data-nav='right'], :root[data-nav='pop'] { --from: -28px; }
+:root[data-nav='push'] { --from: 70px; }
+:root[data-nav='pop'] { --from: -70px; }
+::view-transition-old(page) { animation: page-out 0.12s ease-in both; }
+::view-transition-new(page) { animation: page-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+/* le barre non si muovono: restano sopra alla pagina che scorre */
+::view-transition-group(topbar), ::view-transition-group(nav), ::view-transition-group(strip) { z-index: 2; }
+@keyframes page-out { to { opacity: 0; transform: translateX(calc(var(--from) / -2)); } }
+@keyframes page-in { from { opacity: 0; transform: translateX(var(--from)); } }
+
+/* ---------- bordi dello schermo ---------- */
+/* la barra di stato del telefono ha sempre il suo fondo scuro, anche nella pagina di accesso */
+body::before { content: ''; position: fixed; z-index: 30; inset: 0 0 auto 0; height: env(safe-area-inset-top); background: var(--deep); }
+.gate { padding-top: env(safe-area-inset-top); }
+.titlebar { padding-top: env(safe-area-inset-top); height: calc(49px + env(safe-area-inset-top)); }
+.topbar { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+.content { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+.credits { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+.toasts { left: max(10px, env(safe-area-inset-left)); right: max(10px, env(safe-area-inset-right)); }
+@media (max-width: 899px) {
+  .nav { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  .strip { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+  /* il tetto in px: con il testo «enorme» le etichette devono ancora starci */
+  .nav a, .nav button { font-size: min(0.72rem, 12px); }
+}
+@media (min-width: 900px) {
+  .content { padding-left: max(28px, env(safe-area-inset-left)); padding-right: max(28px, env(safe-area-inset-right)); }
+  .toasts, .has-strip .toasts { left: auto; }
+}
+
+/* ---------- schermi molto stretti ---------- */
+@media (max-width: 374px) {
+  .head-actions { flex-wrap: wrap; }
+  .nav a, .nav button { font-size: min(0.66rem, 11px); letter-spacing: -0.01em; }
+}
+
+/* ---------- telefono coricato: l'altezza è poca, le barre si fanno da parte ---------- */
+@media (max-height: 500px) and (pointer: coarse) {
+  :root { --nav-h: calc(48px + env(safe-area-inset-bottom)); }
+  .topbar, .ribbon { position: static; }
+  @media (max-width: 899px) {
+    :root { --rh: 0px; }
+    .nav a, .nav button { flex-direction: row; gap: 6px; }
+    .nav a[aria-current] .icon { width: 36px; padding: 2px 7px; }
+    .nav-orb { width: 36px; height: 30px; }
+  }
+}
+
+/* ---------- mentre scrivi ---------- */
+@media (max-width: 899px) {
+  :root[data-typing] .nav, :root[data-typing] .strip { display: none; }
+  :root[data-typing] .savebar { bottom: 8px; }
+  :root[data-typing] .shell .workspace { padding-bottom: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }

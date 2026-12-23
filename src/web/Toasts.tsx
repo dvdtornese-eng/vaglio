@@ -16,6 +16,8 @@ function Toast({ notice }: { notice: Notice }) {
       <Icon name={notice.kind === 'ok' ? 'check' : 'question'} />
       <span className="toast-text">{notice.text}</span>
       {notice.action && <button type="button" className="toast-action" onClick={notice.action.run}>{notice.action.label}</button>}
+      {/* dalla schermata Home non c'è il tasto «ricarica» del browser */}
+      {!notice.action && /ricarica la pagina/i.test(notice.text) && <button type="button" className="toast-action" onClick={() => location.reload()}>Ricarica</button>}
       <button type="button" className="icon-button" aria-label="Chiudi l'avviso" onClick={app.dismiss}><Icon name="cross" size={16} /></button>
     </div>
   );
