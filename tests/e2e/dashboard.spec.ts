@@ -89,6 +89,8 @@ test('misure: dall’angolo con il mouse e con le frecce', async ({ page }, info
   await widget.scrollIntoViewIfNeeded();
   await widget.hover();
   const grip = widget.locator('.resizer');
+  // l'angolo sta in fondo: in un riquadro lungo va prima portato nella finestra
+  await grip.scrollIntoViewIfNeeded();
   const g = (await grip.boundingBox())!;
   const box = (await widget.boundingBox())!;
   await page.mouse.move(g.x + 12, g.y + 12);
