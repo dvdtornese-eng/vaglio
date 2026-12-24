@@ -16,6 +16,8 @@ async function apri(page: Page, percorso = '#/candidature') {
 async function pulita(page: Page) {
   const d = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }));
   expect(d.s, `scorrimento orizzontale ${d.s}px su ${d.c}px`).toBeLessThanOrEqual(d.c);
+  // si controlla dall'inizio pagina: un link finito per metà sotto la barra in alto, che resta ferma, non è un bersaglio piccolo
+  await page.evaluate(() => window.scrollTo(0, 0));
   const r = await new AxeBuilder({ page }).withTags(TAGS).analyze();
   expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
 }

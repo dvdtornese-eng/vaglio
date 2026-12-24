@@ -50,6 +50,10 @@ export interface App {
   /** Annota lo stato di una candidatura, con «Annulla». */
   logStatus(target: { opportunityId: string | null; employer: string; title: string }, status: ApplicationStatus, ok: string): Promise<boolean>;
   setStatusFor(o: Opportunity, status: ApplicationStatus): Promise<boolean>;
+  /** Lo stesso stato a più annunci, con un solo avviso e un solo «Annulla». */
+  logStatusMany(targets: { opportunityId: string | null; employer: string; title: string }[], status: ApplicationStatus, ok: string): Promise<boolean>;
+  /** Più scritture di fila con un solo aggiornamento e un solo avviso. */
+  actMany(calls: [string, unknown][], ok: string): Promise<boolean>;
   prepareReport(): Promise<void>;
   exportData(what: 'criteri' | 'tutto'): Promise<void>;
   searchPlaces(q: string): Promise<Place[]>;
@@ -194,18 +198,34 @@ export function AppProvider({ backend, initial, children }: { backend: Backend; 
     redoPrefs: () => travel('future'),
     canUndo: history.current.past.length > 0,
     canRedo: history.current.future.length > 0,
-    async logStatus(target, status, ok) {
+    logStatus: (target, status, ok) => value.logStatusMany([target], status, ok),
+    async logStatusMany(targets, status, ok) {
       const before = new Set(latest.current.applications.map((a) => a.id));
       const tz = parseSettings(latest.current.settings).schedule.timezone;
       try {
-        await backend.post('candidatura', { ...target, status, date: localParts(new Date(), tz).date, note: '' });
-        const added = (await load()).applications.find((a) => !before.has(a.id));
+        for (const target of targets) await backend.post('candidatura', { ...target, status, date: localParts(new Date(), tz).date, note: '' });
+        const added = (await load()).applications.filter((a) => !before.has(a.id));
         setNotice({
           kind: 'ok', text: ok,
-          action: added && { label: 'Annulla', run: () => { void value.act('candidatura-togli', { id: added.id }, 'Annullato.'); } },
+          action: added.length ? { label: 'Annulla', run: () => { void value.actMany(added.map((a) => ['candidatura-togli', { id: a.id }]), 'Annullato.'); } } : undefined,
         });
         return true;
-      } catch (e) { fail(e); return false; }
+      } catch (e) {
+        // ciò che è già stato scritto si deve vedere
+        await load().catch(() => {});
+        fail(e); return false;
+      }
+    },
+    async actMany(calls, ok) {
+      try {
+        for (const [action, body] of calls) await backend.post(action, body);
+        await load();
+        setNotice({ kind: 'ok', text: ok });
+        return true;
+      } catch (e) {
+        await load().catch(() => {});
+        fail(e); return false;
+      }
     },
     setStatusFor: (o, status) => value.logStatus(
       { opportunityId: o.id, employer: employerName(o), title: o.listing.title }, status,

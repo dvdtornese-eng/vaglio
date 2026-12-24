@@ -46,7 +46,12 @@ export function SourceBadge({ provider }: { provider: string }) {
 }
 
 /** Riga di un annuncio. I campi mostrati li sceglie la persona; le azioni rapide stanno sulla riga. */
-export function ListingRow({ o, onPick, picked, level = 3 }: { o: Opportunity; onPick?: (id: string) => void; picked?: boolean; level?: 3 | 4 }) {
+export function ListingRow({ o, onPick, picked, level = 3, selecting, selected, onToggle, onMenu }: {
+  o: Opportunity; onPick?: (id: string) => void; picked?: boolean; level?: 3 | 4;
+  /** Selezione di più annunci: la casella, e il clic con Ctrl, ⌘ o Maiusc. */
+  selecting?: boolean; selected?: boolean; onToggle?: (id: string, range: boolean) => void;
+  onMenu?: (e: MouseEvent, o: Opportunity) => void;
+}) {
   const app = useApp();
   const show = (f: (typeof app.prefs.cardFields)[number]) => app.prefs.cardFields.includes(f);
   const a = o.assessment;
@@ -54,12 +59,18 @@ export function ListingRow({ o, onPick, picked, level = 3 }: { o: Opportunity; o
   const url = /^https?:\/\//i.test(o.listing.url) ? o.listing.url : null;
   const sent = a.gates.some((g) => g.id === 'applied' && g.state === 'fail');
   const pick = (e: MouseEvent) => {
-    if ((e.target as HTMLElement).closest('a, button') || window.getSelection()?.toString()) return;
+    if ((e.target as HTMLElement).closest('a, button, label, input')) return;
+    if (onToggle && (selecting || e.ctrlKey || e.metaKey || e.shiftKey)) { window.getSelection()?.removeAllRanges(); onToggle(o.id, e.shiftKey); return; }
+    if (window.getSelection()?.toString()) return;
     if (onPick) onPick(o.id); else go(`annuncio/${o.id}`);
   };
   return (
-    <article className={`lrow is-${a.group}`} data-picked={picked || undefined} data-listing={o.id} onClick={pick}>
-      <Grain o={o} />
+    <article className={`lrow is-${a.group}`} data-picked={picked || undefined} data-selected={selected || undefined} data-listing={o.id} onClick={pick} onContextMenu={onMenu && ((e) => onMenu(e, o))}>
+      {selecting && onToggle ? (
+        <label className="lrow-pick">
+          <input type="checkbox" checked={!!selected} aria-label={`Seleziona: ${o.listing.title}`} onChange={(e) => onToggle(o.id, (e.nativeEvent as unknown as { shiftKey?: boolean }).shiftKey === true)} />
+        </label>
+      ) : <Grain o={o} />}
       <div className="lrow-main">
         <Title className="lrow-title"><a href={`#/annuncio/${o.id}`} aria-current={picked ? 'true' : undefined} onClick={onPick ? (e) => { if (!e.metaKey && !e.ctrlKey) { e.preventDefault(); onPick(o.id); } } : undefined}>{o.listing.title}</a></Title>
         <p className="lrow-who">{employerName(o)}, {placeName(o)}</p>

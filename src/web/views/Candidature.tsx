@@ -1,12 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type MouseEvent } from 'react';
 import { agenda, applicationStats, isClosed, nextSteps, type Application, type Step } from '../../domain/applications.ts';
 import { APPLICATION_STATUSES, SENT_STATUSES, STATUS_LABEL, type ApplicationStatus } from '../../domain/types.ts';
+import { useContextMenu } from '../ContextMenu.tsx';
 import { usePointerDrag } from '../drag.tsx';
 import { ago, newId, useApplications } from '../followup.ts';
 import { Icon } from '../icons.tsx';
 import { useApp } from '../store.tsx';
 import { Empty, Field, day } from '../ui.tsx';
-import { useUi } from '../ui-state.tsx';
+import { go, useUi } from '../ui-state.tsx';
 import { Candidatura } from './Candidatura.tsx';
 import '../candidature.css';
 
@@ -56,6 +57,11 @@ function Elenco() {
     const a = applications.find((x) => x.id === key);
     if (a) moveTo(a, column as ApplicationStatus);
   });
+  const actions = useContextMenu('Azioni sulla candidatura');
+  const onMenu = (e: MouseEvent, a: Application) => actions.show(e, [
+    { items: [{ id: 'candidatura-apri', label: 'Apri la scheda', icon: 'report', run: () => go(`candidature/${a.id}`) }] },
+    { label: 'Sposta in', items: APPLICATION_STATUSES.map((s) => ({ id: `candidatura-${s}`, label: STATUS_LABEL[s], icon: 'board' as const, check: 'radio' as const, pressed: a.status === s, run: () => moveTo(a, s) })) },
+  ]);
   const columns = APPLICATION_STATUSES.filter((s) => PIPELINE.includes(s) || shown.some((a) => a.status === s));
 
   return (
@@ -110,6 +116,7 @@ function Elenco() {
                           key={a.id} a={a} dragging={drag.dragging === a.id}
                           onHandle={(e) => drag.start(e, a.id, a.title || employerOf(a))}
                           onMove={(s) => { moveTo(a, s); ui.announce(`Spostata in ${STATUS_LABEL[s]}`); }}
+                          onMenu={onMenu}
                         />
                       ))}
                       {!mine.length && <p className="column-none">Vuota</p>}
@@ -119,11 +126,12 @@ function Elenco() {
               </div>
             </>
           ) : (
-            <Rows list={shown.filter((a) => closed || q || !isClosed(a.status))} context={context} />
+            <Rows list={shown.filter((a) => closed || q || !isClosed(a.status))} context={context} onMenu={onMenu} />
           )}
         </>
       )}
       {drag.ghost}
+      {actions.menu}
     </>
   );
 }
@@ -189,14 +197,14 @@ function since(a: Application, today: string): string {
   return a.statusSince ? `${STATUS_LABEL[a.status]}: ${ago(a.statusSince, today)}` : STATUS_LABEL[a.status];
 }
 
-function Ticket({ a, dragging, onHandle, onMove }: { a: Application; dragging: boolean; onHandle: (e: React.PointerEvent) => void; onMove: (s: ApplicationStatus) => void }) {
+function Ticket({ a, dragging, onHandle, onMove, onMenu }: { a: Application; dragging: boolean; onHandle: (e: React.PointerEvent) => void; onMove: (s: ApplicationStatus) => void; onMenu: (e: MouseEvent, a: Application) => void }) {
   const { context, employerOf, openQuestions, today } = useApplications();
   const employer = employerOf(a);
   const name = `${a.title || 'ruolo non indicato'}, ${employer}`;
   const step = nextSteps(a, context(a))[0];
   const open = openQuestions(a);
   return (
-    <article className={`ticket${dragging ? ' dragging' : ''}`}>
+    <article className={`ticket${dragging ? ' dragging' : ''}`} onContextMenu={(e) => onMenu(e, a)}>
       <div className="ticket-head">
         <div>
           <h3><a href={`#/candidature/${a.id}`}>{a.title || 'Ruolo non indicato'}</a></h3>
@@ -215,7 +223,7 @@ function Ticket({ a, dragging, onHandle, onMove }: { a: Application; dragging: b
   );
 }
 
-function Rows({ list, context }: { list: Application[]; context: ReturnType<typeof useApplications>['context'] }) {
+function Rows({ list, context, onMenu }: { list: Application[]; context: ReturnType<typeof useApplications>['context']; onMenu: (e: MouseEvent, a: Application) => void }) {
   const { employerOf, today } = useApplications();
   if (!list.length) return <Empty title="Nessuna candidatura aperta" />;
   // prima quelle con qualcosa da fare, poi le più recenti
@@ -225,7 +233,7 @@ function Rows({ list, context }: { list: Application[]; context: ReturnType<type
   return (
     <ul className="app-rows">
       {rows.map(({ a, step }) => (
-        <li key={a.id}>
+        <li key={a.id} onContextMenu={(e) => onMenu(e, a)}>
           <a href={`#/candidature/${a.id}`}>
             <span className="app-row-main"><strong>{a.title || 'Ruolo non indicato'}</strong><span className="hint">{employerOf(a)}</span></span>
             <span className="app-row-state"><span className="tag">{STATUS_LABEL[a.status]}</span><span className="hint">{since(a, today)}</span></span>

@@ -10,6 +10,8 @@ import './widgets/widgets.css';
 // fogli di pagine che si scaricano dopo: caricati qui perché phone.css resti l'ultimo
 import './candidature.css';
 import './report.css';
+import './list.css';
+import './bars.css';
 import { httpBackend, type Backend, type ServerState } from './backend.ts';
 import { demoBackend } from './demo.ts';
 import { AppProvider } from './store.tsx';

@@ -34,3 +34,8 @@ dalla pagina: da valutare a parte.
 
 `vg_seguiti` tiene un documento per candidatura: non ci sono migrazioni, quindi niente colonne nuove in `vg_candidature`.
 I messaggi si preparano e si copiano: Vaglio non spedisce e non apre programmi di posta.
+
+## 2026-12-23: barre mobili nelle preferenze
+
+Le posizioni stanno in `prefs.bars`, separate tra computer e telefono, così si salvano, si esportano e si annullano come il
+resto dell'aspetto. Finché nessuno le tocca vale l'impaginazione di prima: le regole nuove si accendono solo con `data-bars`.

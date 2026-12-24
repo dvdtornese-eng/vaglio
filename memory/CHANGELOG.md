@@ -1,7 +1,17 @@
 # Modifiche
 
+## 23/12/2026 – Basi dell'elenco
+- Menu del tasto destro su annunci e candidature; selezione di più annunci (salva, segna inviate, CSV, elimina, un solo «Annulla»).
+- In File (e nel foglio Comandi): «Installa app», «Torna al sito» (non per gli account limitati a Vaglio) ed «Esci».
+- Divisorio elenco/anteprima regolabile e ricordato; filtro e ordine ricordati; tasti Canc e x; avviso quando manca la connessione.
+
 ## 0.1.0 (in lavorazione)
 
+- 2026-12-23 — Barre mobili: nastro e sezioni si trascinano su ognuno dei quattro bordi, si allargano tirando il bordo,
+  si nascondono e si ripristinano; le stesse scelte stanno nel menu della maniglia, in Aspetto e nella ricerca comandi.
+  Posizioni salvate nelle preferenze, separate tra computer e telefono.
+- 2026-12-23 — Tutto schermo: pulsante nel nastro e nella barra del telefono, tasto `f`. Dove il browser non lo concede
+  (iPhone) spariscono le barre in alto e si chiede al sito di togliere le sue.
 - 2026-12-23 — Corretti: una pagina con «Application is now closed for this role» risultava aperta; le bacheche oltre 12 MB
   non si leggevano (ora fino a 32 MB, provate tre vere da 12-15 MB).
 - 2026-12-23 — Primo impianto: dominio, server PHP, interfaccia, skill.

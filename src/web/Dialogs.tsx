@@ -86,7 +86,9 @@ const KEYS: [string[], string][] = [
   [['Maiusc', 'F10'], 'Su un comando della barra: fissalo nella barra rapida (o tasto destro)'],
   [['←', '→'], 'Spostati tra i comandi della barra e tra le schede'],
   [['↓'], 'Apri il menu del comando scelto'],
+  [['Canc'], 'Elimina l’annuncio scelto, nella pagina Annunci (chiede conferma)'],
   [['Esc'], 'Chiudi il menu, la finestra o il pannello'],
+  [['←', '→', '↑', '↓'], 'Sul bordo di una barra: cambia la sua misura'],
 ];
 const SINGLE: [string[], string][] = [
   [['/'], 'Cerca'],
@@ -95,8 +97,10 @@ const SINGLE: [string[], string][] = [
   [['p'], 'Prova i criteri'],
   [['n'], 'Aggiungi un annuncio'],
   [['s'], 'Cerca adesso nelle fonti'],
+  [['f'], 'Tutto schermo, e per uscirne (anche Esc)'],
   [['j'], 'Annuncio successivo, nella pagina Annunci'],
   [['k'], 'Annuncio precedente'],
+  [['x'], 'Seleziona l’annuncio, per agire su più di uno (anche Ctrl o Maiusc con un clic)'],
   [['g', 'o'], 'Vai a Oggi'],
   [['g', 'a'], 'Vai ad Annunci'],
   [['g', 'c'], 'Vai a Candidature'],

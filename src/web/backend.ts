@@ -9,6 +9,8 @@ export interface Run { id: string; status: 'running' | 'completed' | 'partial' |
 export interface ReportRef { id: string; localDate: string; version: number; createdAt: string }
 export interface ServerState {
   ok: boolean; authenticated: boolean; setup?: boolean; standalone?: boolean; csrf: string;
+  /** L'account apre solo questa app: il resto del sito non lo riguarda. */
+  confined?: boolean;
   settingsVersion: number; settings: unknown; prefs: unknown;
   items: StoredItem[]; applications: ApplicationEvent[];
   /** Seguito di ogni candidatura, per chiave: si legge con parseFollowUp. */
