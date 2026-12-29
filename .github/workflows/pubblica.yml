@@ -1,0 +1,84 @@
+# Pubblica Vaglio in _privato/apps/vaglio/ di un sito PHP che ha già l'accesso (vedi docs/runbook.md).
+# Si carica solo se ci sono i Secrets FTP e la variabile VAGLIO_PUBBLICA vale «si»: altrimenti si controlla soltanto.
+name: Pubblica
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pubblica
+  cancel-in-progress: false
+
+jobs:
+  verifica:
+    uses: ./.github/workflows/verifica.yml
+
+  pubblica:
+    needs: verifica
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FTP_CARTELLA: ${{ vars.FTP_CARTELLA || secrets.FTP_CARTELLA || '/www.tornil.it/' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Compila
+        run: |
+          npm ci
+          npm run build
+
+      - name: Secrets e interruttore
+        id: dove
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          VAGLIO_PUBBLICA: ${{ vars.VAGLIO_PUBBLICA }}
+        run: |
+          echo "pronto=no" >> "$GITHUB_OUTPUT"
+          if [ -z "$FTP_SERVER" ] || [ -z "$FTP_USERNAME" ] || [ -z "$FTP_PASSWORD" ]; then
+            echo "::warning::Mancano i Secrets FTP_SERVER, FTP_USERNAME o FTP_PASSWORD: compilato ma NON pubblicato."
+            exit 0
+          fi
+          # va bene anche «SI» o «Si»: dal telefono la maiuscola parte da sola
+          if [ "${VAGLIO_PUBBLICA,,}" != "si" ]; then
+            echo "::warning::La variabile VAGLIO_PUBBLICA non vale «si»: compilato ma NON pubblicato."
+            exit 0
+          fi
+          echo "pronto=si" >> "$GITHUB_OUTPUT"
+
+      # sul server va solo l'impronta della chiave dell'orologio, mai la chiave
+      - name: Impronta della chiave dell'orologio
+        if: steps.dove.outputs.pronto == 'si'
+        env:
+          VAGLIO_OROLOGIO_CHIAVE: ${{ secrets.VAGLIO_OROLOGIO_CHIAVE }}
+        run: |
+          if [ -z "$VAGLIO_OROLOGIO_CHIAVE" ]; then
+            echo "::notice::Secret VAGLIO_OROLOGIO_CHIAVE assente: la ricerca pianificata resta spenta."
+            exit 0
+          fi
+          if [ "${#VAGLIO_OROLOGIO_CHIAVE}" -lt 30 ]; then
+            echo "::error::VAGLIO_OROLOGIO_CHIAVE deve avere almeno 30 caratteri."
+            exit 1
+          fi
+          IMPRONTA=$(printf '%s' "$VAGLIO_OROLOGIO_CHIAVE" | sha256sum | cut -d' ' -f1)
+          printf "<?php return '%s';\n" "$IMPRONTA" > dist/lib/chiave.php
+
+      # lo script controlla il certificato anche quando è intestato all'hosting (Aruba) e non al dominio
+      - name: Carica via FTP
+        if: steps.dove.outputs.pronto == 'si'
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_CERTIFICATO: ${{ vars.FTP_CERTIFICATO }}
+        run: bash .github/carica-ftp.sh dist

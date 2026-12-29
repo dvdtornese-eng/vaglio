@@ -1,0 +1,148 @@
+/* Le barre mobili. Le regole che le spostano valgono solo con `data-bars` sulla radice (vedi bars.ts). */
+@media screen {
+  :root { --li: 0px; --ri: 0px; --commands-top: 0px; --commands-bottom: 0px; --commands-left: 0px; --commands-right: 0px; --sections-top: 0px; --sections-bottom: 0px; --sections-left: 0px; --sections-right: 0px; }
+
+  /* ---------- l'impalcatura: le barre stanno ferme ai bordi, la pagina si stringe ---------- */
+  :root[data-bars] .shell { padding: var(--rh) var(--ri) 0 var(--li); grid-template-columns: minmax(0, 1fr); grid-template-areas: 'work'; grid-template-rows: 1fr; }
+  :root[data-bars] .shell .workspace { grid-area: work; }
+  :root[data-bars='wide'] .shell.has-trial { grid-template-columns: minmax(0, 1fr) 336px; grid-template-areas: 'work trial'; }
+  :root[data-bars='wide'] .shell .workspace { padding-bottom: var(--nav-h); }
+  :root[data-bars='wide'] .shell .trial { height: calc(100dvh - var(--rh) - var(--nav-h)); }
+  :root[data-bars] .strip { left: var(--li); right: var(--ri); }
+  :root[data-bars] .toasts { left: max(10px, calc(var(--li) + 10px)); right: max(10px, calc(var(--ri) + 10px)); }
+  :root[data-bars] .full-exit { right: calc(var(--ri) + 10px); }
+  @media (max-width: 899px) { :root[data-bars] .shell .trial { left: var(--li); right: var(--ri); } }
+  @media (min-width: 900px) {
+    :root[data-bars] .toasts { left: auto; right: calc(var(--ri) + 20px); bottom: calc(var(--nav-h) + 20px); }
+    :root[data-bars] .shell.has-trial .toasts { right: calc(var(--ri) + 356px); }
+    :root[data-bars] .full-exit { bottom: calc(var(--nav-h) + 20px); }
+  }
+
+  /* ---------- comandi: il nastro sul computer, la barra in alto sul telefono ---------- */
+  :root[data-bars] .shell > :is(.ribbon, .topbar) { position: fixed; z-index: 20; margin: 0; }
+  :root[data-bars][data-commands='top'] .shell > :is(.ribbon, .topbar) { inset: 0 0 auto 0; }
+  :root[data-bars][data-commands='bottom'] .shell > :is(.ribbon, .topbar) { inset: auto 0 0 0; }
+  :root[data-bars][data-commands='left'] .shell > :is(.ribbon, .topbar) { inset: 0 auto 0 0; height: 100dvh; }
+  :root[data-bars][data-commands='right'] .shell > :is(.ribbon, .topbar) { inset: 0 0 0 auto; height: 100dvh; }
+
+  /* nastro in basso: le schede stanno sul bordo dello schermo, i comandi sopra */
+  :root[data-bars='wide'][data-commands='bottom'] .shell > .ribbon { display: flex; flex-direction: column-reverse; }
+  :root[data-bars='wide'][data-commands='bottom'] .rtabs { align-self: flex-start; }
+  :root[data-bars='wide'][data-commands='bottom'] .rtabs button { border-radius: 0 0 var(--radius-s, 9px) var(--radius-s, 9px); }
+  :root[data-bars='wide'][data-commands='bottom'] #ribbon-panel { border-bottom: 0; border-top: 1px solid var(--line); box-shadow: 0 -4px 14px rgb(8 20 30 / 0.07); }
+
+  /* nastro di lato: una colonna con i comandi per nome, che scorre */
+  :root[data-bars='wide']:is([data-commands='left'], [data-commands='right']) .shell > .ribbon { display: flex; flex-direction: column; width: var(--commands-size); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-inline: 1px solid var(--line); }
+  .ribbon.is-vertical .titlebar { flex: none; flex-wrap: wrap; height: auto; padding: 8px; gap: 6px; }
+  .ribbon.is-vertical .qat { border-right: 0; flex-wrap: wrap; padding-right: 0; }
+  .ribbon.is-vertical .qat-pins { flex-wrap: wrap; }
+  .ribbon.is-vertical .rtabs { order: 10; flex: 1 1 100%; flex-wrap: wrap; align-self: auto; overflow: visible; gap: 3px; }
+  .ribbon.is-vertical .rtabs button { border-radius: var(--radius-s, 8px); margin: 0; }
+  .ribbon.is-vertical .titlebar .finder { flex: 1 1 100%; width: auto; margin-left: 0; justify-content: flex-start; }
+  .ribbon.is-vertical .finder span, .ribbon.is-vertical .brand span, .ribbon.is-vertical .titlebar .screen span { position: static; width: auto; height: auto; overflow: hidden; clip-path: none; }
+  .ribbon.is-vertical .finder kbd { display: none; }
+  .ribbon.is-vertical .titlebar .screen { padding: 0 9px; }
+  .ribbon.is-vertical #ribbon-panel { border: 0; box-shadow: none; }
+  .ribbon.is-vertical .rbar { flex-direction: column; align-items: stretch; overflow: visible; padding: 4px 8px 16px; }
+  .ribbon.is-vertical .rgroup { flex-direction: column; align-items: stretch; gap: 3px; padding: 8px 0; border-right: 0; border-bottom: 1px solid var(--line); }
+  .ribbon.is-vertical .rgroup-label { position: static; width: auto; height: auto; overflow: visible; clip-path: none; order: -1; padding: 0 8px; font-size: 0.72rem; font-weight: 700; color: var(--soft); }
+  .ribbon.is-vertical .rgroup-items { flex-direction: column; align-items: stretch; }
+  .ribbon.is-vertical .rbtn { width: 100%; justify-content: flex-start; }
+  .ribbon.is-vertical .rbtn-text { max-width: none; white-space: normal; text-align: left; }
+  .ribbon.is-vertical .caret { margin-left: auto; }
+
+  /* barra in alto del telefono, spostata */
+  :root[data-bars='phone'][data-commands='bottom'] .topbar { padding-top: 7px; padding-bottom: calc(7px + env(safe-area-inset-bottom)); }
+  :root[data-bars='phone']:is([data-commands='left'], [data-commands='right']) .topbar { flex-direction: column; width: calc(56px + env(safe-area-inset-left)); padding: calc(8px + env(safe-area-inset-top)) 4px 8px; }
+  :root[data-bars='phone']:is([data-commands='left'], [data-commands='right']) .topbar .brand { margin: 0 0 auto; font-size: 0; }
+  :root[data-bars='phone']:is([data-commands='left'], [data-commands='right']) .topbar-try { font-size: 0; min-width: 44px; min-height: 44px; padding: 0; }
+
+  /* ---------- sezioni ---------- */
+  :root[data-bars] .shell > .nav { position: fixed; z-index: 19; display: flex; gap: 4px; width: auto; height: auto; margin: 0; padding: 4px; border: 0 solid var(--line); background: var(--surface); align-self: auto; }
+  :root[data-bars] .shell > .nav :is(a, button.nav-commands) { flex: 1 1 0; min-height: 40px; border-radius: 10px; }
+  :root[data-bars]:is([data-sections='top'], [data-sections='bottom']) .shell > .nav { flex-direction: row; justify-content: center; align-items: stretch; left: var(--commands-left); right: var(--commands-right); height: var(--sections-size); }
+  :root[data-bars]:is([data-sections='top'], [data-sections='bottom']) .shell > .nav :is(a, button.nav-commands) { max-width: 140px; }
+  :root[data-bars][data-sections='top'] .shell > .nav { top: var(--commands-top); bottom: auto; border-bottom-width: 1px; }
+  :root[data-bars][data-sections='bottom'] .shell > .nav { bottom: var(--commands-bottom); top: auto; border-top-width: 1px; }
+  :root[data-bars][data-sections='top']:not([data-commands='top']) .shell > .nav { height: calc(var(--sections-size) + env(safe-area-inset-top)); padding-top: calc(4px + env(safe-area-inset-top)); }
+  :root[data-bars][data-sections='bottom']:not([data-commands='bottom']) .shell > .nav { height: calc(var(--sections-size) + env(safe-area-inset-bottom)); padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
+  :root[data-bars]:is([data-sections='left'], [data-sections='right']) .shell > .nav { flex-direction: column; justify-content: flex-start; top: var(--commands-top); bottom: var(--commands-bottom); width: var(--sections-size); overflow-y: auto; overscroll-behavior: contain; padding: max(8px, env(safe-area-inset-top)) 6px 8px; }
+  :root[data-bars]:is([data-sections='left'], [data-sections='right']) .shell > .nav :is(a, button.nav-commands) { flex: none; min-height: 48px; }
+  :root[data-bars][data-sections='left'] .shell > .nav { left: var(--commands-left); right: auto; border-right-width: 1px; }
+  :root[data-bars][data-sections='right'] .shell > .nav { right: var(--commands-right); left: auto; border-left-width: 1px; }
+  :root[data-bars='phone']:is([data-sections='left'], [data-sections='right']) .shell > .nav { width: 68px; padding-inline: 2px; }
+  :root[data-bars='phone']:is([data-sections='left'], [data-sections='right']) .shell > .nav :is(a, button) { font-size: 10.5px; letter-spacing: -0.01em; }
+
+  /* solo le icone, oppure icona e nome sulla stessa riga */
+  :root[data-sections-icons] .shell > .nav :is(a, button) > span:not(.nav-orb) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root[data-sections-icons] .shell > .nav :is(a, button) { position: relative; }
+  :root[data-sections-rows] .shell > .nav a { flex-direction: row; justify-content: flex-start; gap: 10px; padding: 9px 12px; font-size: 0.9rem; }
+
+  /* ---------- nascoste ---------- */
+  :root[data-bars][data-commands='hidden'] .shell > :is(.ribbon, .topbar) { display: none; }
+  :root[data-bars][data-sections='hidden'] .shell > .nav { display: none; }
+  :root[data-full='soft'] .shell > :is(.ribbon, .topbar) { display: none !important; }
+
+  /* ---------- la maniglia e il trascinamento ---------- */
+  .shell > [data-bar] .titlebar, .shell > .topbar, .shell > .nav { touch-action: none; }
+  .rtabs { touch-action: pan-x; }
+  .nav a { -webkit-user-drag: none; user-select: none; }
+  :root[data-dragging], :root[data-dragging] * { cursor: grabbing !important; user-select: none !important; }
+  .bar-grip { display: flex; flex: none; justify-content: center; }
+  .bar-grip .grip { cursor: grab; min-width: 1.6rem; min-height: 2rem; padding: 0; border: 0; background: transparent; }
+  .titlebar .bar-grip { margin-right: -6px; }
+  .titlebar .bar-grip .grip { color: var(--on-deep); }
+  .nav .bar-grip { align-self: center; }
+  .nav .bar-grip .grip { color: var(--soft); min-height: 1.6rem; min-width: 2.5rem; }
+  .nav .bar-grip .grip .icon { transform: rotate(90deg); }
+  :root:is([data-sections='top'], [data-sections='bottom']) .nav .bar-grip .grip .icon { transform: none; }
+
+  /* ---------- il bordo da tirare ---------- */
+  .bar-sizer { position: fixed; z-index: 21; touch-action: none; }
+  .bar-sizer::after { content: ''; position: absolute; inset: 3px; border-radius: 2px; background: transparent; transition: background-color 0.15s 0.1s; }
+  .bar-sizer:hover::after, .bar-sizer:active::after, .bar-sizer:focus-visible::after { background: var(--accent); }
+  .bar-sizer[aria-orientation='vertical'] { width: 8px; cursor: col-resize; }
+  .bar-sizer[aria-orientation='horizontal'] { height: 8px; cursor: row-resize; }
+  .bar-sizer[data-for='commands'][aria-orientation='vertical'] { top: 0; bottom: 0; }
+  .bar-sizer[data-for='commands'][aria-orientation='horizontal'] { left: 0; right: 0; }
+  :root[data-commands='top'] .bar-sizer[data-for='commands'] { top: calc(var(--commands-top) - 4px); }
+  :root[data-commands='bottom'] .bar-sizer[data-for='commands'] { bottom: calc(var(--commands-bottom) - 4px); }
+  :root[data-commands='left'] .bar-sizer[data-for='commands'] { left: calc(var(--commands-left) - 4px); }
+  :root[data-commands='right'] .bar-sizer[data-for='commands'] { right: calc(var(--commands-right) - 4px); }
+  .bar-sizer[data-for='sections'][aria-orientation='vertical'] { top: calc(var(--commands-top) + var(--sections-top)); bottom: var(--commands-bottom); }
+  .bar-sizer[data-for='sections'][aria-orientation='horizontal'] { left: var(--commands-left); right: var(--commands-right); }
+  :root[data-sections='top'] .bar-sizer[data-for='sections'] { top: calc(var(--commands-top) + var(--sections-top) - 4px); }
+  :root[data-sections='bottom'] .bar-sizer[data-for='sections'] { bottom: calc(var(--commands-bottom) + var(--sections-bottom) - 4px); }
+  :root[data-sections='left'] .bar-sizer[data-for='sections'] { left: calc(var(--commands-left) + var(--sections-left) - 4px); }
+  :root[data-sections='right'] .bar-sizer[data-for='sections'] { right: calc(var(--commands-right) + var(--sections-right) - 4px); }
+  :root[data-full='soft'] .bar-sizer[data-for='commands'], :root[data-full='soft'] .bar-reveal[data-for='commands'] { display: none; }
+
+  /* ---------- la linguetta di una barra nascosta ---------- */
+  .bar-reveal { position: fixed; z-index: 22; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 99px; background: var(--deep); color: var(--on-deep); font-size: 0.8rem; font-weight: 700; box-shadow: 0 6px 18px rgb(0 0 0 / 0.28); }
+  .bar-reveal[data-edge='top'] { top: calc(var(--commands-top) + var(--sections-top) + env(safe-area-inset-top) + 4px); left: 50%; translate: -50% 0; }
+  .bar-reveal[data-edge='bottom'] { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 6px); left: 50%; translate: -50% 0; }
+  .bar-reveal[data-edge='left'] { left: calc(var(--li) + 4px); top: 50%; translate: 0 -50%; }
+  .bar-reveal[data-edge='right'] { right: calc(var(--ri) + 4px); top: 50%; translate: 0 -50%; }
+  .bar-reveal[data-for='sections']:is([data-edge='top'], [data-edge='bottom']) { margin-left: 150px; }
+  .bar-reveal[data-for='sections']:is([data-edge='left'], [data-edge='right']) { margin-top: 44px; }
+  @media (max-width: 899px) { .bar-reveal[data-for='sections']:is([data-edge='top'], [data-edge='bottom']) { margin-left: 0; margin-block: 42px; } }
+
+  /* ---------- dove cade la barra che stai trascinando ---------- */
+  .bar-targets { position: fixed; z-index: 60; inset: 0; pointer-events: none; }
+  .bar-targets div { position: absolute; display: grid; place-items: center; margin: 6px; border: 2px dashed var(--accent); border-radius: 14px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .bar-targets span { padding: 4px 10px; border-radius: 99px; background: var(--surface); color: var(--ink); font-size: 0.8rem; font-weight: 700; }
+  .bar-targets div[data-on] { border-style: solid; background: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .bar-targets [data-edge='top'] { inset: 0 70px auto 70px; height: 56px; }
+  .bar-targets [data-edge='bottom'] { inset: auto 70px 0 70px; height: 56px; }
+  .bar-targets [data-edge='left'] { inset: 70px auto 70px 0; width: 56px; }
+  .bar-targets [data-edge='right'] { inset: 70px 0 70px auto; width: 56px; }
+  .bar-targets [data-edge='left'] span, .bar-targets [data-edge='right'] span { writing-mode: vertical-rl; padding: 10px 4px; }
+
+  /* sul telefono un trattino dice che la barra si può prendere */
+  @media (max-width: 899px) {
+    .shell > .nav::before, .shell > .topbar::after { content: ''; position: absolute; left: 50%; width: 34px; height: 3px; margin-left: -17px; border-radius: 2px; background: currentColor; opacity: 0.25; pointer-events: none; }
+    .shell > .nav::before { top: 2px; }
+    .shell > .topbar::after { bottom: 2px; }
+    :root:is([data-sections='left'], [data-sections='right']) .shell > .nav::before, :root:is([data-commands='left'], [data-commands='right']) .shell > .topbar::after { display: none; }
+  }
+}

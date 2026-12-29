@@ -1,0 +1,18 @@
+/* Selezione di più annunci, divisorio dell'anteprima, avviso di mancata connessione. */
+.bulkbar { position: sticky; top: calc(var(--rh) + 8px); z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius); }
+.bulkbar strong { margin-right: auto; }
+.lrow > .lrow-pick { grid-area: grain; display: grid; place-content: start center; min-height: 38px; padding-top: 8px; cursor: pointer; }
+.lrow-pick input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.lrow[data-selected] { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+
+.split.is-resizable { grid-template-columns: minmax(0, var(--list)) 8px minmax(0, 1fr); column-gap: 6px; align-items: stretch; }
+.split.is-resizable > .preview { align-self: start; }
+.splitter { cursor: col-resize; touch-action: none; border-radius: 4px; background: linear-gradient(var(--line), var(--line)) center / 2px 100% no-repeat; }
+.splitter:hover, .splitter:focus-visible, .splitter:active { background-color: var(--accent); }
+
+/* Sul telefono la barra sta su una riga e scorre: «Fine» resta il primo. */
+@media (max-width: 600px) {
+  .bulkbar { flex-wrap: nowrap; overflow-x: auto; padding: 8px; }
+  .bulkbar > * { flex: none; }
+  .bulkbar strong { margin-right: 0; }
+}

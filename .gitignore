@@ -1,0 +1,14 @@
+node_modules/
+dist/
+data/
+*.db
+*.db-*
+.env
+.env.*
+!.env.example
+*.private.json
+private/
+test-results/
+playwright-report/
+.DS_Store
+public/lib/chiave.php

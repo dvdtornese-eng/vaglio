@@ -1,0 +1,108 @@
+/* La pagina Oggi: riga delle viste, griglia a 6 colonne, riquadri, galleria. */
+
+/* ---------- viste ---------- */
+.viewbar { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); min-width: 0; }
+.views { position: relative; display: flex; gap: 2px; overflow-x: auto; min-width: 0; flex: 1; scrollbar-width: thin; }
+.view-tab { flex: none; border: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; background: transparent; color: var(--soft); white-space: nowrap; min-height: 44px; padding: 6px 14px 4px; font-family: var(--display); font-size: 1.05rem; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; display: block; }
+.view-tab:hover { background: var(--sunk); border-color: transparent; }
+.view-tab[aria-pressed='true'] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 780; }
+.view-tab:focus-visible, .views input:focus-visible { outline-offset: -3px; }
+.view-rename { flex: none; display: flex; align-items: center; }
+.view-rename input { width: 18ch; min-height: 38px; font-weight: 700; }
+.view-actions { display: flex; align-items: center; gap: 4px; flex: none; padding-bottom: 3px; }
+.view-edit { min-height: 36px; padding: 3px 12px; font-size: 0.9rem; }
+.view-edit[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+@media (max-width: 599px) {
+  .view-edit span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .view-edit { min-width: 44px; min-height: 44px; }
+  .view-actions .icon-button { min-width: 44px; min-height: 44px; }
+}
+
+/* ---------- barra di personalizzazione ---------- */
+.editbar { position: sticky; top: calc(var(--rh) + 6px); z-index: 8; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 14px; border-radius: var(--radius); background: var(--tint); border: 1.5px solid var(--accent); }
+.editbar > p { flex: 1 1 280px; font-size: 0.9rem; }
+.editbar select { width: auto; min-height: 36px; padding: 3px 8px; }
+@media (max-width: 899px) { .editbar { position: static; } .editbar > p span { display: none; } }
+
+/* ---------- griglia ---------- */
+.dash { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: calc(var(--gap) + 6px) var(--gap); align-items: start; }
+@container (min-width: 620px) {
+  .dash { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash > .widget[data-span='4'], .dash > .widget[data-span='6'] { grid-column: 1 / -1; }
+}
+@container (min-width: 960px) {
+  .dash { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .dash > .widget[data-span='2'] { grid-column: span 2; }
+  .dash > .widget[data-span='3'] { grid-column: span 3; }
+  .dash > .widget[data-span='4'] { grid-column: span 4; }
+  .dash > .widget[data-span='6'] { grid-column: span 6; }
+}
+
+/* ---------- riquadro ---------- */
+.widget { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; border-radius: var(--radius); }
+.widget-head { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+.widget-head h2 { flex: 1; min-width: 0; font-size: 1.4rem; font-stretch: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.widget-tools { display: flex; gap: 2px; flex: none; color: var(--soft); }
+.widget-tools .icon-button { min-width: 36px; min-height: 36px; }
+.widget-tools .icon-button:disabled { opacity: 0.3; }
+/* il setaccio si presenta da solo: il titolo serve quando lo sposti, i puntini restano nell'angolo */
+.widget-head.is-quiet { position: absolute; top: 4px; left: 6px; z-index: 2; min-height: 0; }
+.widget-head.is-quiet h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.widget-head.is-quiet .widget-tools { color: #eef7f7; }
+@media (hover: hover) and (min-width: 900px) {
+  .widget:not(.editing):not(.is-selected) .widget-more { opacity: 0; }
+  .widget:hover .widget-more, .widget:focus-within .widget-more { opacity: 1; }
+}
+
+.w-scroll { min-width: 0; }
+.widget[data-h='basso'] > .w-scroll { height: 260px; }
+.widget[data-h='medio'] > .w-scroll { height: 420px; }
+.widget[data-h='alto'] > .w-scroll { height: 620px; }
+.widget:not([data-h='auto']) > .w-scroll { overflow: auto; overscroll-behavior: contain; position: relative; padding: 2px; scrollbar-width: thin; border-bottom: 1px solid var(--line); border-radius: var(--radius); }
+.widget:not([data-h='auto']) > .w-scroll > .w-body { min-height: 100%; }
+
+.widget.editing { outline: 2px dashed color-mix(in srgb, var(--accent) 65%, transparent); outline-offset: 8px; }
+.widget.editing > .widget-head { cursor: grab; }
+.widget.is-selected { outline: 3px solid var(--accent); outline-offset: 8px; }
+.dash.is-moving { user-select: none; }
+.widget.dragging { opacity: 0.45; background: var(--tint); outline: 3px solid var(--accent); outline-offset: 8px; }
+.widget.is-fresh { animation: fresh 1.5s ease-out; }
+@keyframes fresh { 0%, 40% { box-shadow: 0 0 0 8px color-mix(in srgb, var(--grain) 70%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
+.handle { cursor: grab; touch-action: none; }
+
+/* l'angolo per ridimensionare: solo dove la griglia ha le colonne e c'è un puntatore preciso */
+.resizer { display: none; }
+@media (min-width: 900px) and (pointer: fine) {
+  .resizer { display: grid; place-items: center; position: absolute; right: -8px; bottom: -8px; width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: nwse-resize; touch-action: none; opacity: 0; z-index: 3; }
+  .resizer span { width: 11px; height: 11px; border-right: 3px solid var(--accent); border-bottom: 3px solid var(--accent); border-radius: 0 0 4px 0; }
+  .widget:hover > .resizer, .resizer:focus-visible, .widget.editing > .resizer, .widget.resizing > .resizer { opacity: 1; }
+}
+.widget.resizing { outline: 3px solid var(--accent); outline-offset: 8px; user-select: none; }
+.resize-badge { position: absolute; right: 12px; bottom: 12px; z-index: 4; padding: 4px 10px; border-radius: 8px; background: var(--ink); color: var(--surface); font-size: 0.82rem; font-weight: 700; pointer-events: none; }
+
+.widget-menu .menu-label { font-size: 0.75rem; font-weight: 700; color: var(--soft); padding: 8px 10px 2px; }
+.view-empty { align-items: flex-start; padding: 32px 24px; }
+
+/* ---------- galleria ---------- */
+.dialog.gallery { max-width: min(880px, calc(100vw - 16px)); max-height: 90dvh; }
+.gallery-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); gap: 10px; }
+.gallery-grid li { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.gallery-grid li:hover { border-color: var(--accent); }
+.gallery-grid li > svg { width: 100%; height: 56px; padding: 4px; border-radius: 8px; background: var(--tint); }
+.gallery-grid li > svg path { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.gallery-grid h3 { font-size: 1.05rem; }
+.gallery-grid p { flex: 1; font-size: 0.85rem; color: var(--soft); line-height: 1.35; }
+.gallery-foot { justify-content: space-between; position: sticky; bottom: -20px; margin-bottom: -20px; padding: 10px 0 20px; background: var(--surface); }
+
+@media (prefers-reduced-motion: reduce) { .widget.is-fresh { animation: none; box-shadow: 0 0 0 8px color-mix(in srgb, var(--grain) 70%, transparent); } }
+
+/* mentre la finestra cambia misura, il disegno del setaccio resta per un istante largo come prima: non deve sporgere */
+.sieve-stage { overflow-x: clip; }
+
+/* la linea sotto la vista aperta resta dritta anche con gli angoli tondi */
+.viewbar .views .view-tab { border-radius: 8px 8px 0 0; }
+/* sul telefono il menu del riquadro sale dal basso, tutto a portata di pollice */
+@media (max-width: 899px) {
+  .menu.widget-menu:popover-open { position: fixed; inset: auto 0 0 0 !important; width: 100%; max-width: none; max-height: 76dvh !important; margin: 0; overflow-y: auto; border-radius: var(--radius-l, 18px) var(--radius-l, 18px) 0 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .menu.widget-menu button { min-height: 44px; }
+}

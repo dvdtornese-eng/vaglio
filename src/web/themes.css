@@ -1,0 +1,72 @@
+/* L'aspetto scelto dalla persona (scheda «Aspetto» del nastro). App.tsx scrive le scelte su <html> come data-…,
+   e la tinta del «mio colore» in --hue. L'ordine delle parti conta: colore, poi sfondo, poi forma e testo.
+   Per chi scrive altri riquadri: gli angoli sono --radius, --radius-s (comandi) e --radius-l (blocchi grandi). */
+
+:root { --hue: 200; --fs: 100%; --text-scale: 1; --radius-s: 9px; --radius-l: 18px; font-size: calc(var(--fs) * var(--text-scale)); }
+:root[data-density='compact'] { --fs: 93.75%; font-size: calc(var(--fs) * var(--text-scale)); }
+:root[data-text='piccolo'] { --text-scale: 0.9; }
+:root[data-text='grande'] { --text-scale: 1.125; }
+:root[data-text='enorme'] { --text-scale: 1.3; }
+
+/* ---------- il mio colore ----------
+   La chiarezza in oklch è fissa e cambia solo la tinta: il contrasto resta AA con qualunque colore. */
+:root[data-accent='mio'] {
+  --accent: oklch(0.45 0.1 var(--hue)); --on-accent: #ffffff; --tint: oklch(0.935 0.03 var(--hue));
+  --deep: oklch(0.29 0.055 var(--hue)); --deep-2: oklch(0.37 0.065 var(--hue)); --on-deep-soft: oklch(0.84 0.05 var(--hue));
+}
+:root[data-theme='dark'][data-accent='mio'] { --accent: oklch(0.8 0.1 var(--hue)); --on-accent: oklch(0.18 0.03 var(--hue)); --tint: oklch(0.32 0.05 var(--hue)); }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto'][data-accent='mio'] { --accent: oklch(0.8 0.1 var(--hue)); --on-accent: oklch(0.18 0.03 var(--hue)); --tint: oklch(0.32 0.05 var(--hue)); }
+}
+
+/* ---------- sfondo ---------- «freddo» è quello di styles.css */
+:root[data-background='caldo'] { --bg: #f5f1ea; --surface: #fffdf9; --sunk: #ece5d9; --ink: #221b12; --soft: #574d40; --line: #ddd3c2; }
+:root[data-background='neutro'] { --bg: #f2f2f2; --surface: #ffffff; --sunk: #e8e8e8; --ink: #161616; --soft: #4a4a4a; --line: #d4d4d4; }
+:root[data-background='contrasto'] {
+  --bg: #ffffff; --surface: #ffffff; --sunk: #eeeeee; --ink: #000000; --soft: #1c1c1c; --line: #000000;
+  --deep: #000000; --deep-2: #2b2b2b; --on-deep: #ffffff; --on-deep-soft: #ebebeb; --grain-edge: #6b4a00;
+  --ok: #0a4a25; --ask: #573400; --no: #7c0b0b; --unk: #222b36;
+}
+:root[data-theme='dark'][data-background='caldo'] { --bg: #17120d; --surface: #221b14; --sunk: #1c1610; --ink: #f4eee4; --soft: #c2b5a2; --line: #40362a; }
+:root[data-theme='dark'][data-background='neutro'] { --bg: #111111; --surface: #1d1d1d; --sunk: #171717; --ink: #eeeeee; --soft: #b5b5b5; --line: #363636; }
+:root[data-theme='dark'][data-background='contrasto'] {
+  --bg: #000000; --surface: #000000; --sunk: #141414; --ink: #ffffff; --soft: #ededed; --line: #c9c9c9;
+  --deep: #000000; --deep-2: #262626; --on-deep-soft: #ededed; --grain-edge: #ffc94d;
+  --ok: #a4ffc4; --ask: #ffd878; --no: #ffbaba; --unk: #dbe4f2; --ok-bg: #002b11; --ask-bg: #2e2000; --no-bg: #350608; --unk-bg: #141b28;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='auto'][data-background='caldo'] { --bg: #17120d; --surface: #221b14; --sunk: #1c1610; --ink: #f4eee4; --soft: #c2b5a2; --line: #40362a; }
+  :root[data-theme='auto'][data-background='neutro'] { --bg: #111111; --surface: #1d1d1d; --sunk: #171717; --ink: #eeeeee; --soft: #b5b5b5; --line: #363636; }
+  :root[data-theme='auto'][data-background='contrasto'] {
+    --bg: #000000; --surface: #000000; --sunk: #141414; --ink: #ffffff; --soft: #ededed; --line: #c9c9c9;
+    --deep: #000000; --deep-2: #262626; --on-deep-soft: #ededed; --grain-edge: #ffc94d;
+    --ok: #a4ffc4; --ask: #ffd878; --no: #ffbaba; --unk: #dbe4f2; --ok-bg: #002b11; --ask-bg: #2e2000; --no-bg: #350608; --unk-bg: #141b28;
+  }
+}
+/* contrasto forte: oltre ai colori, contorni marcati e collegamenti sempre sottolineati */
+:root[data-background='contrasto'] .content a { text-decoration: underline; }
+:root[data-background='contrasto'] :is(.tag, .mark, .meshpath li) { box-shadow: inset 0 0 0 1px currentColor; }
+:root[data-background='contrasto'] :is(.titlebar, .topbar) { border-bottom: 1px solid var(--line); }
+:root[data-background='contrasto'] :is(.panel, .plain, .rows, .rides, .inspector, .ticket, .column, .keyfacts, .dialog-box, .menu, .toast) { border: 1px solid var(--line); }
+:root[data-background='contrasto'] :focus-visible { outline-width: 4px; }
+
+/* ---------- angoli ---------- «morbidi» è quello di styles.css */
+:root[data-corners='netti'] { --radius: 2px; --radius-s: 2px; --radius-l: 3px; }
+:root[data-corners='tondi'] { --radius: 22px; --radius-s: 16px; --radius-l: 28px; }
+:root:is([data-corners='netti'], [data-corners='tondi']) {
+  :is(button:not(.swatch, .bead, .link, .nav button), .button, input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea, .nav a, .tabs a, .pal-item, .meshpath li, blockquote, .tag, .mark, .pipeline p:first-child, .pipeline p:last-child, .nav-orb) { border-radius: var(--radius-s); }
+  :is(.segmented, .column, .ticket, .toast) { border-radius: var(--radius-s); }
+  :is(.sieve, .inspector, .split > .preview, .dialog-box) { border-radius: var(--radius-l); }
+  .dialog.drawer .dialog-box { border-radius: var(--radius-l) 0 0 var(--radius-l); }
+  .dialog.sheet .dialog-box, .trial { border-radius: var(--radius-l) var(--radius-l) 0 0; }
+}
+:root[data-corners='netti'] :is(.source-badge, .goal-track, .goal-track span) { border-radius: var(--radius-s); }
+@media (min-width: 900px) { :root[data-corners] .trial { border-radius: 0; } }
+
+/* ---------- testo grande: le colonne fisse crescono con lui ---------- */
+@media (min-width: 900px) {
+  .shell { grid-template-columns: max(92px, 5.75rem) minmax(0, 1fr); }
+  .shell.has-trial { grid-template-columns: max(92px, 5.75rem) minmax(0, 1fr) 336px; }
+}
+/* sul telefono i nomi sotto le icone hanno posto contato: oltre un certo punto non crescono */
+@media (max-width: 899px) { .nav a, .nav button { font-size: min(0.7rem, 12px); } }
